@@ -25,3 +25,54 @@ subscriptions:
     stage: A
     diff_threshold_pct: 15
   keyword_recall_mode: or
+  intent_profiles:
+    - tag: robot-data
+      description: 查找机器人数据生成及机器人能力获取相关论文
+      enabled: true
+      paper_sources:
+        - arxiv
+      keywords:
+        - keyword: robot data generation
+          keyword_cn: 机器人数据生成
+          query: papers on generating robot data for learning and evaluation
+        - keyword: synthetic robot data
+          keyword_cn: 合成机器人数据
+          query: methods for synthesizing robot data to train robot policies
+        - keyword: robot trajectory generation
+          keyword_cn: 机器人轨迹生成
+          query: approaches for generating robot trajectories and demonstration data
+        - keyword: embodied data generation
+          keyword_cn: 具身数据生成
+          query: embodied data generation for robot policy learning
+      intent_queries:
+        - query: papers about robot data generation and synthetic trajectory construction for policy learning
+          query_cn: 关于机器人数据生成和用于策略学习的合成轨迹构建的论文
+          enabled: true
+          source: manual
+          note: ''
+        - query: methods for scalable robot data collection, augmentation, and dataset construction
+          query_cn: 可扩展的机器人数据采集、增强和数据集构建方法
+          enabled: true
+          source: manual
+          note: ''
+        - query: research on embodied data generation and manipulation data for robot learning
+          query_cn: 面向机器人学习的具身数据生成与操作数据研究
+          enabled: true
+          source: manual
+          note: ''
+      updated_at: '2026-11-26T10:51:56.820Z'
+source_backends:
+  arxiv:
+    papers_table: arxiv_papers
+    use_vector_rpc: true
+    vector_rpc: match_arxiv_papers
+    vector_rpc_exact: match_arxiv_papers_exact
+    use_bm25_rpc: true
+    bm25_rpc: match_arxiv_papers_bm25
+    sync_table: arxiv_sync_status
+    sync_success_value: success
+    schema: public
+    kind: supabase
+    enabled: true
+    url: https://lyucdwgefyfbmaiopjbk.supabase.co
+    anon_key: sb_publishable_lX-oi64Uxyd7SIVv3_w2Uw_MTOojeKq

@@ -1,0 +1,1919 @@
+Ego2Robot: Scalable Robot Data Synthesis from
+Egocentric Human Data
+Ye Wang1,2,∗, Pei Lin2,3,4,∗, Xiong-Hui Chen2,∗, Haoqi Yuan2, Zhixuan Liang2,
+Yiyang Huang2, Anzhe Chen2, Zixing Lei2, Jie Zhang2, Tao Zhang1, Haoyang Li2,
+Tong Zhang2, Chenxi Xiao3, Ziyuan Jiao4,5, Qin Jin1,†
+1AIM3 Lab, Renmin University of China
+2Qwen Team, Alibaba Inc.
+3ShanghaiTech University
+4Beijing Institute for General Artificial Intelligence (BIGAI)
+5Beijing University of Aeronautics and Astronautics
+∗Equal contribution
+†Corresponding author
+Abstract: Learning generalizable robot manipulation policies requires large-scale
+and diverse demonstration data. Egocentric human manipulation videos offer rich
+scene and task diversity, and prior work has shown that retargeting and rendering
+such videos into robot-format data can yield effective per-task policies at small
+scale. However, whether this approach can provide pretraining benefits for vision-
+language-action models at scale remains unexplored. We present Ego2Robot, a
+scalable pipeline that converts egocentric human manipulation videos into robot
+training data through action retargeting, robot-arm visual synthesis, and multi-
+level quality curation. Ego2Robot supports both curated datasets and in-the-wild
+videos, producing 18,561 hours of robot training data spanning 15 robot mor-
+phologies, making it the largest ego-to-robot dataset to date. To evaluate gen-
+eralization, we extend RoboTwin2.0 with disentangled perturbation axes cover-
+ing visual appearance, scene layout, embodiment morphology, and task seman-
+tics. Experiments show that joint pretraining on Ego2Robot-synthesized and robot
+data consistently improves out-of-distribution generalization across multiple per-
+turbation types, with benefits validated on real-robot deployment. Project page:
+https://www-ye.github.io/ego2robot_blog/
+Keywords: Robot Data Synthesis, Egocentric Data, Generalization Evaluation
+1
+Introduction
+Recent vision-language-action (VLA) models [1, 2, 3, 4, 5] have demonstrated impressive progress
+in robot manipulation through large-scale robot demonstration pretraining. However, the general-
+ization ability of these systems remains fundamentally constrained by the scale and diversity of
+available robot data. Despite major efforts such as Open X-Embodiment [6], DROID [7], and Ag-
+ibotWorld [8], collecting robot demonstrations remains expensive, labor-intensive, and limited by
+hardware availability, teleoperation cost, and restricted interaction diversity [9, 10, 11].
+Egocentric human videos offer a compelling alternative. Compared with robot teleoperation, human
+hand interactions can be collected at massive scale across diverse objects, environments, and task
+variations [12, 13]. These videos capture rich manipulation priors that are difficult to obtain with
+robots alone. However, directly converting egocentric videos into robot training data remains chal-
+lenging due to the substantial gap between human and robot embodiments. One promising direction
+is to retarget hand motions to robot kinematics and visually replace human arms with rendered robot
+embodiments, which has shown strong per-task results at small scale [14, 15]. Whether large-scale
+ego2robot-synthesized data can serve as effective pretraining data for robot policies, particularly for
+improving out-of-distribution generalization, remains largely unexplored.
+In this work, we investigate ego-to-robot synthesis as a scalable paradigm for robot policy pretrain-
+ing. Our key hypothesis is that, despite embodiment differences, egocentric manipulation videos
+arXiv:2608.02580v1  [cs.RO]  3 Aug 2026
+
+
++ Quality curation (L1 pipeline · L2 statistical · L3 VLM consistency) · VLM subtask segmentation (Path B)
+Annotated Ego Datasets w/ hand pose · ~1,940 hours
+PATH A
+ANT
+EgoDex
+ViTRA
+EgoVerse
+Pure Video no hand pose
+PATH B
+Ego Play
+①Hand Pose Est.
+②Retarget + Smooth
+③Arm Segmentation
+④Hand Removal
+⑤Base Search + IK
+⑥Depth Composite
+18,561
+18,561
+hours of synthetic robot training data
+15 robot morphologies
+4 ego sources
+~9.6× amplification
+Path B only
+Figure 1: Ego2Robot pipeline. Converting egocentric video into 18,561h robot training data across
+15 morphologies through action alignment, visual alignment, and quality curation.
+contain transferable interaction regularities that can complement robot data if properly aligned.
+Based on this observation, we propose Ego2Robot, an end-to-end pipeline that converts egocentric
+human manipulation data into embodiment-specific robot training data through action alignment,
+visual alignment, and multi-level quality curation (Figure 1). The pipeline supports both annotated
+ego datasets and pure ego videos, and processes approximately 1,940 hours of egocentric video
+from four diverse sources across 15 robot morphologies, producing 18,561 hours of effective robot
+training data, to the best of our knowledge the largest ego-to-robot dataset to date.
+To evaluate whether ego2robot-synthesized data improves robot generalization, we further introduce
+a disentangled evaluation protocol built on RoboTwin2.0 [16]. Unlike prior evaluations that aggre-
+gate multiple distribution shifts into a single score, our protocol decouples perturbations across four
+axes: visual appearance, scene layout, embodiment morphology, and task semantics. This enables
+fine-grained analysis of where pretraining with a combination of robot and ego2robot-synthesized
+data provides benefits and whether the gains arise from visual robustness, embodiment transfer,
+or semantic generalization. Extensive experiments show that ego2robot-synthesized data consis-
+tently improves out-of-distribution performance and provides complementary value to robot data.
+In particular, the gains are most pronounced under visual, embodiment, and semantic perturbations,
+suggesting that large-scale ego2robot-synthesized data primarily improves invariance and cross-
+distribution robustness rather than merely increasing trajectory coverage.
+Our contributions are as follows: (1) We propose Ego2Robot, a complete ego-to-robot synthesis
+pipeline with action alignment, visual alignment, and multi-level quality curation, supporting 15
+robot morphologies. (2) We construct the largest ego-to-robot dataset to date, containing 18,561
+hours of synthesized robot training data generated from diverse egocentric video sources. (3) We
+introduce a disentangled generalization benchmark that separates visual, scene, embodiment, and se-
+mantic perturbations for fine-grained evaluation of robot policy robustness. (4) We demonstrate that
+combining ego2robot-synthesized data with pure robot data improves generalization performance,
+particularly under out-of-distribution shifts.
+2
+Related Work
+Robot Data Scaling and Learning from Human Data
+Scaling robot demonstration data is cen-
+tral to generalizable manipulation. Large-scale robot datasets [6, 7, 8] and portable collection sys-
+2
+
+
+tems [10, 11, 9, 17, 18] have expanded available demonstrations, but diversity remains constrained
+by collection cost and hardware scalability. Human manipulation videos provide a broader alterna-
+tive, motivating work on visual pretraining [19, 20, 21], reward learning [22], motion priors [23],
+and point tracking [24, 25], though these methods still rely on robot data to bridge embodiment gaps.
+More direct approaches leverage human data for robot policy learning. One line of work co-trains
+on egocentric or human video alongside robot data [15, 26, 27, 28, 29], while another converts
+human demonstrations into robot-format data through retargeting and rendering [14, 30] or embod-
+iment masking [15]. However, the retarget-and-render approach has only been studied at limited
+scale or for individual tasks. Our work scales it to 18,561 hours across 15 robot morphologies and
+systematically evaluates its benefit for VLA pretraining and out-of-distribution generalization.
+Data Augmentation for Robot Learning
+Data augmentation expands training diversity without
+additional robot collection. Simulation-based methods [31, 32] generate synthetic demonstrations
+in digital twins, while cross-embodiment methods including RoviAug [33], Mirage [34] and OXE-
+AugE [35] bridge robot-to-robot visual gaps through inpainting and image editing. Unlike these
+approaches, our work extends augmentation to the substantially larger ego-to-robot domain gap,
+leveraging egocentric human videos to synthesize training data for 15 robot morphologies and sys-
+tematically evaluating generalization across multiple perturbation axes.
+Benchmarks
+for
+Robot
+Generalization
+Existing
+manipulation
+benchmarks
+such
+as
+RoboTwin [36, 16], LIBERO [37], CALVIN [38], RLBench [39], and SIMPLER [40] evalu-
+ate policy generalization under bundled perturbations, making it difficult to attribute failures to
+specific factors. ManiSkill2/3 [41, 42] and RoboCasa [32] support multiple robot configurations
+but lack standardized cross-embodiment evaluation. Recent decomposed benchmarks, including
+Colosseum [43], LIBERO-Plus [44], and LIBERO-PRO [45], separate perturbation axes and show
+that VLA models degrade substantially under individual shifts, but remain limited to single-arm
+settings. RoboTwin 2.0 [16] and EBench [46] evaluate dual-arm manipulation yet still primarily
+report bundled results. We extend RoboTwin2.0 with independent perturbation axes spanning visual
+appearance, scene layout, embodiment, and task semantics, while jointly supporting dual-arm and
+cross-embodiment evaluation.
+3
+Ego2Robot Pipeline
+Given egocentric videos depicting human hand manipulation, our pipeline produces embodiment-
+specific robot training data through three stages: action alignment, visual alignment, and quality
+curation (Figure 1). Action alignment converts hand poses into robot end-effector trajectories via
+retargeting and temporal smoothing. Visual alignment replaces human arms with rendered robot
+arms through arm segmentation, hand removal, robot base pose search with IK solving, and depth-
+aware rendering. Quality curation then filters samples at the trajectory, frame, and episode levels.
+The pipeline supports two input paths: Path A accepts ego datasets with existing hand pose annota-
+tions, while Path B processes unannotated videos by first estimating hand poses via WiLoR [47, 48]
+per-frame reconstruction and DynHaMR [49] temporal optimization. For long videos, we adopt
+Qwen3.5 [50] to segment continuous recordings into discrete subtasks with natural language de-
+scriptions. After hand pose estimation, both paths share a unified pipeline that generates training
+data for any of 15 supported robot morphologies in parallel.
+1. Action Alignment
+The action alignment stage converts hand poses into parallel-gripper end-
+effector trajectories through retargeting and temporal smoothing.
+Hand-to-Gripper Retargeting. For each frame with a detected hand, we extract a compact gripper
+representation from the 21 hand keypoints. We define a virtual fingertip as a weighted blend of the
+index and middle finger tips:
+pvf = 0.7 · pindex + 0.3 · pmiddle
+(1)
+3
+
+
+The tool center point (TCP) and gripper opening width are:
+ptcp = pthumb + pvf
+2
+,
+w = ∥pthumb −pvf∥
+(2)
+The grasp orientation is a right-handed orthonormal frame R = [x y z]. The grasp axis z lies
+along the jaw line (thumb tip to virtual fingertip); together with the wrist-to-fingertip direction d =
+pvf −pwrist it spans the jaw plane, whose normal is the gripper-normal axis y; the approach axis x
+completes the frame:
+z = s (pthumb −pvf)
+w
+,
+y =
+z × d
+∥z × d∥,
+x = y × z
+(3)
+where s = +1 for the right hand and s = −1 for the left hand, so that z points consistently
+regardless of handedness and both hands map to the same gripper frame. The three axes are: x –
+approach direction, y – gripper normal (perpendicular to the jaw plane), z – grasp axis (along the
+jaw line).
+Temporal Smoothing.
+Per-frame hand detection introduces high-frequency noise.
+We apply
+Savitzky-Golay filtering to positions and widths, and Gaussian-weighted SLERP to orientations,
+producing smooth trajectories while preserving motion structure.
+Action Speed Alignment. Egocentric hand manipulation exhibits significantly higher action speeds
+than robot teleoperation data. To align the speed distributions, we apply per-source frame sub-
+sampling during training: ANT and EgoDex are downsampled to 60% of their original frame rate
+(∼1.7× slower), EgoVerse to 45% (∼2.2× slower), and ViTRA to 25% (∼4× slower).
+2. Visual Alignment
+Visual alignment transforms ego video from depicting human hands to show-
+ing a robot arm operating in the same scene.
+Arm Segmentation. We employ SAM 3 [51] to segment human arm regions in each frame, providing
+temporally consistent masks across frames.
+Hand Removal. With the arm masks, ProPainter [52] performs temporally consistent video inpaint-
+ing to remove the human arms and reconstruct the background.
+Robot Base Pose Search. A fundamental challenge in converting ego videos to robot data is de-
+termining the robot base placement. Unlike robot-to-robot transfer where a source base position is
+available, egocentric hand trajectories are embodiment-free: there is no physical robot base to refer-
+ence. We must find a base pose Tbase = (t, R) ∈SE(3) such that the retargeted trajectory remains
+kinematically feasible for the target robot morphology.
+We formulate this as an optimization over base placements. Given a trajectory of N target end-
+effector poses {Tee
+i }N
+i=1 and a robot with maximum reach rmax, we seek:
+T∗
+base = arg max
+Tbase
+1
+|K|
+X
+k∈K
+⊮
+
+IK(T−1
+baseTee
+k ) is feasible
+
+(4)
+where K ⊂{1, . . . , N} is a set of representative keyframes selected to cover the spatial extremes
+of the trajectory (positions with maximum displacement or orientation change), and IK(·) denotes
+an inverse kinematics solver in MuJoCo [53, 54]. Candidate base placements are generated via grid
+search around the trajectory centroid, constrained by the per-morphology kinematic reach rmax. Each
+candidate is validated by solving IK at all keyframes, and the placement with the highest feasibility
+rate is selected. This search is performed independently for each of the 15 robot morphologies,
+as different arm lengths and joint configurations require different base placements for the same
+trajectory.
+Inverse Kinematics and Rendering. Given the optimized base placement, IK is solved frame-by-
+frame in MuJoCo. The robot is rendered from the original camera viewpoint.
+Depth-Aware Compositing. The robot is rendered from the camera viewpoint and composited into
+the inpainted scene using depth ordering:
+Ifinal(u, v) =
+(
+Irobot(u, v)
+if Drobot(u, v) < Dscene(u, v) ∧Mrobot(u, v) = 1
+Iinpaint(u, v)
+otherwise
+(5)
+4
+
+
+Visual Appearance
+Scene Layout
+Embodiment
+Task Semantics
+Decoupled — isolated from Randomized
+New — novel evaluation axis
+External — other benchmark
+Background Texture
+DECOUPLED
+Table Height
+DECOUPLED
+UR5-WSG
+NEW
+Unseen Object Instances
+NEW
+Lighting Variation
+DECOUPLED
+Distractor Objects
+DECOUPLED
+ARX-X5
+NEW
+"Hey, could you stack those colorful blocks?"
+Paraphrased Lang
+NEW
+Robot Color
+NEW
+Camera Offset
+DECOUPLED
+Franka Panda
+NEW
+EBench Table Top
+EXTERNAL
+Figure 2: Evaluation framework. Four generalization dimensions with 12 evaluation settings.
+Dashed borders: settings decoupled from bundled randomization for independent testing. Solid
+borders: newly introduced evaluation axes. Gray border: external benchmark (EBench).
+where Dscene is obtained from depth sensors or estimated via monocular depth. This process is
+applied independently for each of 15 robot morphologies (Panda, UR5e, ARX-L5, xArm7, Sawyer,
+Kinova Gen3, IIWA, Jaco, FR3, UR10e, ViperX, WidowX, Piper, YAM, Aloha-Agilex), generating
+parallel training streams from each ego video.
+3. Quality Curation
+We apply three-level quality filtering. L1 (Pipeline-internal): frames with
+IK failures, self-collisions, action outliers, or insufficient workspace coverage are flagged during
+processing. L2 (Statistical): trajectories with extreme action values, sudden discontinuities, or
+excessive invalid frame ratios are removed. L3 (VLM Consistency): a vision-language model [50]
+audits synthesized videos for semantic consistency between rendered robot actions and original
+manipulation intents.
+We apply the pipeline to four egocentric sources: ANT (7h, our in-house pick-and-place dataset with
+hand pose annotations), EgoDex [12] (732h), ViTRA [29] (249h), and EgoVerse [13] (954h), total-
+ing ∼1,940 hours of annotated ego data. Because egocentric hand manipulation moves considerably
+faster than robot teleoperation, we subsample frames per source during training to match the robot
+speed distribution: ANT and EgoDex to 60% of their original frame rate (∼1.7× slower), EgoVerse
+to 45% (∼2.2× slower), and ViTRA to 25% (∼4× slower).
+After processing across 15 robot morphologies and quality curation, this yields 18,561 hours of
+synthetic robot training data. Each sample consists of a robot-composited video frame, the corre-
+sponding camera-frame EEF action, camera parameters, and a text instruction. Because egocentric
+videos are captured with diverse, unknown camera placements, a world-frame action representa-
+tion would require per-video calibration and produce incompatible action spaces across sources.
+Camera-frame relative EEF actions express end-effector displacements in the observer’s coordinate
+frame, naturally unifying data from different camera setups and robot morphologies.
+4
+Evaluation Framework
+Understanding which generalization dimensions benefit from ego2robot-synthesized data—and
+which are limited by domain gaps—requires evaluation granularity that existing benchmarks do
+not provide. Current protocols such as RoboTwin 2.0 [16] apply multiple perturbation factors si-
+multaneously, producing a single aggregate OOD metric that conflates visual, spatial, embodiment,
+and semantic shifts.
+5
+
+
+We extend RoboTwin 2.0 with 11 independent perturbation settings and camera-frame relative EEF
+support, and complement it with EBench [46], which provides 7 precision tabletop tasks in Isaac
+Sim with a higher-mounted head camera closer to the egocentric perspective. The extension covers
+four generalization dimensions as shown in Figure 2:
+(1) Visual Appearance—independent control of background texture, lighting, and robot color.
+Background and lighting are decoupled from the original bundled randomization for isolated testing.
+Robot color applies random hue shifts to all robot links, testing visual invariance to embodiment
+appearance changes not seen during training. (2) Scene Layout—table height variation (±4cm),
+distractor objects, and camera viewpoint offset (±5cm), all decoupled for independent evaluation.
+These spatial perturbations probe robustness to physical arrangement changes common in real-world
+deployment. (3) Embodiment—replacing the default Aloha-Agilex with UR5-WSG, ARX-X5, and
+Franka Panda for zero-shot cross-embodiment evaluation, with initial end-effector poses aligned via
+IK to ensure consistent starting conditions. This tests whether the camera-frame action represen-
+tation generalizes across morphologically distinct robots without embodiment-specific fine-tuning.
+(4) Task Semantics—50 tasks evaluated with object instances unseen during that task’s training,
+and 505 paraphrased natural language instructions that rephrase commands in colloquial form. This
+probes generalization to novel object appearances and robustness to linguistic variation. This de-
+composition enables precise attribution of generalization gains to specific perturbation types. Fur-
+ther details are provided in the Appendix.
+5
+Experiments
+5.1
+Experimental Setup
+Model Architecture. We adopt a VLA architecture with Qwen3.5-4B as the vision-language back-
+bone and a Diffusion Transformer (DiT) action head. The model predicts 32-step action chunks in
+camera-frame relative end-effector representation with 8 diffusion steps.
+Training Protocol. All pretraining runs use identical hyperparameters: 8 GPUs, batch size 12/GPU,
+learning rate 1e-5 →1e-6 with cosine decay, bf16, 200K steps. Since all configurations train for
+the same number of steps with the same batch size, each setting processes an identical number of
+training samples (∼19.2M frames), ensuring fair comparison regardless of dataset size. Finetuning
+loads pretrained weights with ColorJitter augmentation for 50K steps.
+Pretraining Data. We compare four configurations: (i) robot-only (DROID [7] + AgibotWorld [8]
++ InternData [55], ∼6,565h), and (ii–iv) Ego2Robot-synthesized data (abbreviated Ego2R) mixed
+with robot data at 1:3, 3:1, and 1:1 ratios. Finetuning and Evaluation. All models are finetuned on
+RoboTwin’s 50 clean-setting tasks (50 demonstrations per task) and evaluated under each perturba-
+tion setting with 50 episodes per task. EBench models are finetuned separately on its training set.
+For real-robot evaluation, we test on an ARX ACone platform across 5 long-horizon manipulation
+tasks. More details are provided in the Appendix.
+5.2
+Main Results
+Table 1 shows the success rates of models pretrained with different mixing ratios of Ego2Robot data
+and real-robot data. Table 2 further compares these models on the extended benchmark, where the
+test conditions are decomposed along three dimensions: visual appearance, scene, and embodiment.
+From these results, we draw the following conclusions:
+Co-training improves OOD generalization. Ego2R+Robot (1:1) leads in five of seven columns,
+reaching 53.5% on RoboTwin Randomized (+2.6 over robot-only) while maintaining 68.1% on
+Clean. The 1:3 ratio yields marginal gains, whereas 3:1 and 1:1 produce substantial improvements.
+Visual appearance benefits most. Table 2 shows that 1:1 improves on all three visual factors:
+background (+4) and lighting (+8) from the scene diversity in egocentric videos, and robot color
+(+6) from multi-morphology rendering across 15 configurations.
+6
+
+
+Table 1: Main results. Success rates (%) on RoboTwin2.0 and EBench. Green = gain >5% vs.
+Robot-only.
+Pretraining
+RoboTwin
+Per-Dimension (RoboTwin)
+EBench
+Clean
+Rand
+Visual
+Scene
+Embody
+Task
+Avg
+Robot-only
+62.2
+50.9
+61.4
+52.9
+23.8
+46.2
+39.6
+Ego2R+Robot (1:3)
+61.4
+–0.8
+51.0
++0.1
+61.2
+–0.2
+52.5
+–0.4
+21.9
+–1.9
+49.5
++3.3
+47.4
++7.8
+Ego2R+Robot (3:1)
+64.1
++1.9
+49.2
+–1.7
+62.7
++1.3
+54.3
++1.4
+28.2
++4.4
+51.6
++5.4
+51.7
++12.1
+Ego2R+Robot (1:1)
+68.1
++5.9
+53.5
++2.6
+67.3
++5.9
+56.9
++4.0
+27.2
++3.4
+54.1
++7.9
+49.8
++10.2
+Table 2: Per-perturbation breakdown. Change vs. Robot-only. Green = gain >5%.
+Pretraining
+Visual
+Scene
+Embodiment
+Task
+BG
+Light Color Height Clutter Camera ARX
+UR5
+Franka
+Obj
+Lang
+Robot-only
+66.6
+58.2
+59.4
+60.1
+48.3
+50.4
+44.1
+20.2
+7.0
+29.3
+63.1
+Ego2R+Robot (1:3) 65.0
+–1.6
+58.3
++0.1
+60.3
++0.9
+58.6
+–1.5
+49.3
++1.0
+49.6
+–0.8
+43.7
+–0.4
+17.6
+–2.6
+4.5
+–2.5
+36.8
++7.5
+62.2
+–0.9
+Ego2R+Robot (3:1) 65.5
+–1.1
+60.9
++2.7
+61.8
++2.4
+62.0
++1.9
+49.2
++0.9
+51.6
++1.2
+47.6
++3.5
+31.4
++11.2
+5.6
+–1.4
+40.0
++10.7
+63.1
++0.0
+Ego2R+Robot (1:1) 70.3
++3.7
+65.8
++7.6
+65.8
++6.4
+62.4
++2.3
+52.0
++3.7
+56.3
++5.9
+51.2
++7.1
+25.0
++4.8
+5.3
+–1.7
+39.6
++10.3
+68.5
++5.4
+Scene layout shows moderate gains. Camera offset robustness improves by +6 at 1:1, as egocentric
+videos naturally exhibit diverse head poses and viewpoints.
+Embodiment transfer benefits from multi-morphology data. ARX improves from 44 to 51 (1:1),
+and UR5 peaks at 31 (3:1), directly benefiting from exposure to 15 morphologies during pretraining.
+Franka remains below 7%, reflecting its large kinematic gap from the training embodiment.
+Task semantics improve consistently. Unseen object generalization improves from 29% to 40%
+(+11 at 3:1) due to diverse object interactions in egocentric video. Paraphrased instruction robustness
+reaches 69% at 1:1, benefiting from broader instruction diversity.
+EBench confirms gains under higher viewpoint. EBench’s higher-mounted camera is closer to the
+egocentric perspective. The 3:1 ratio achieves the best EBench score (51.7, +12.1 over robot-only),
+suggesting co-training benefits are amplified when the viewpoint bias partially matches.
+5.3
+Ablation Studies
+Ego
+(raw)
+Ego2R
+(1)
+Ego2R
+(5)
+Ego2R
+(10)
+Ego2R
+(15)
+Ego2R(15)
++Ego
+20.0
+22.5
+25.0
+27.5
+30.0
+32.5
+35.0
+37.5
+Success Rate (%)
+Pipeline
+value
+Morphology scaling
+Figure 3: Pipeline value and embodiment scaling.
+Success rate on RoboTwin Randomized.
+Figure 3 isolates the pipeline’s contribu-
+tion using ego-only pretraining (without
+any robot data).
+Pipeline alignment is essential.
+Raw
+ego co-training achieves only 28.1%
+on RoboTwin Randomized.
+Processing
+through our pipeline (Ego2R with a sin-
+gle morphology) improves this to 31.7%,
+a +3.6 gain that validates the visual and
+action alignment stages.
+More morphologies help.
+Increasing
+from 1 to 15 morphologies steadily
+improves
+performance
+(31.7→33.5).
+Adding raw ego data alongside the
+7
+
+
+Put Fruits
+Put Blocks
+Fold Towel
+Sweep Trash
+Insert Screw
+0
+20
+40
+Success Rate (%)
+Scratch
+Robot-only
+Mix
+Mix + Ego2R Play
+Figure 4: Real robot results. Success rates (%) on five tasks on the ARX ACone platform.
+Figure 5: Real robot rollouts. Key frames from five evaluation tasks on the ARX ACone platform.
+15-morphology Ego2R data yields a
+further jump to 37.3%—the raw ego data effectively acts as a 16th “morphology” with slightly
+different visual appearance and action distribution, further enriching the pretraining diversity.
+5.4
+Real Robot Experiments
+We evaluate on an ARX ACone platform across five long-horizon tasks (Figure 5): putting fruits
+into a basket, putting blocks into a drawer, folding a towel, sweeping trash into a bin, and inserting a
+screw. For each task, we collect 20 teleoperated demonstrations. Additionally, we record egocentric
+play videos of hand manipulation (approximately 7 minutes per scene) and process them through
+our Ego2Robot pipeline to generate ACone-specific synthetic demonstrations. We compare three
+configurations (Figure 4): Robot-only uses robot-only pretraining and finetunes on teleoperated
+demonstrations; Mix uses Ego2R+Robot (1:1) pretraining with the same demonstrations; Mix +
+Ego2R Play finetunes on teleoperated demonstrations mixed 1:1 with the pipeline-converted ego-
+play (Ego2R) data.
+Mix + Ego2R Play achieves the best results across all five tasks, with the largest gains on Put Blocks
+(+14 over Robot-only) and Insert Screw (+13), demonstrating that casually recorded egocentric
+videos can be converted into effective training signal via our pipeline. Mix pretraining alone already
+improves over Robot-only, and Ego2R Play data provides further consistent gains.
+8
+
+
+6
+Limitations
+Our work has several limitations that point to future research directions. First, retargeting maps hand
+poses to parallel-jaw grippers, discarding fine-grained finger articulation. Extending to dexterous
+multi-finger hands could broaden the range of transferable skills. Second, visual alignment relies
+on inpainting and depth-aware compositing, which may introduce artifacts under heavy occlusion or
+complex lighting. Improving rendering fidelity, e.g., with generative models, could further reduce
+the visual domain gap. Finally, our evaluation is limited to the task scope of RoboTwin2.0 [16].
+Extending to broader tasks and embodiment configurations would strengthen generality.
+7
+Conclusion
+We presented Ego2Robot, a scalable pipeline that converts egocentric hand manipulation videos
+into robot training data across 15 morphologies. The disentangled evaluation we constructed reveals
+that ego2robot-synthesized data complements robot data, with gains most pronounced under visual,
+embodiment, and semantic perturbations. On real robots, combining ego2robot-synthesized data
+with a small number of demonstrations enables effective multi-task deployment. We hope this work
+encourages leveraging the vast supply of human manipulation video for scalable robot learning.
+9
+
+
+References
+[1] B. Zitkovich, T. Yu, S. Xu, P. Xu, T. Xiao, F. Xia, J. Wu, P. Wohlhart, S. Welker, A. Wahid,
+et al. Rt-2: Vision-language-action models transfer web knowledge to robotic control. In
+Conference on Robot Learning, pages 2165–2183. PMLR, 2023.
+[2] M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. Foster,
+G. Lam, P. Sanketi, et al. Openvla: An open-source vision-language-action model. arXiv
+preprint arXiv:2406.09246, 2024.
+[3] K. Black, N. Brown, D. Driess, A. Esmail, M. Equi, C. Finn, N. Fusai, L. Groom, K. Hausman,
+B. Ichter, et al. pi 0: A vision-language-action flow model for general robot control. arXiv
+preprint arXiv:2410.24164, 2024.
+[4] P. Intelligence, K. Black, N. Brown, J. Darpinian, K. Dhabalia, D. Driess, A. Esmail, M. Equi,
+C. Finn, N. Fusai, et al. pi {0.5}: a vision-language-action model with open-world general-
+ization. arXiv preprint arXiv:2504.16054, 2025.
+[5] J. Bjorck, F. Casta˜neda, N. Cherniadev, X. Da, R. Ding, L. Fan, Y. Fang, D. Fox, F. Hu,
+S. Huang, et al. Gr00t n1: An open foundation model for generalist humanoid robots. arXiv
+preprint arXiv:2503.14734, 2025.
+[6] A. O’Neill, A. Rehman, A. Maddukuri, A. Gupta, A. Padalkar, A. Lee, A. Pooley, A. Gupta,
+A. Mandlekar, A. Jain, et al. Open x-embodiment: Robotic learning datasets and rt-x models:
+Open x-embodiment collaboration 0. In 2024 IEEE International Conference on Robotics and
+Automation (ICRA), pages 6892–6903. IEEE, 2024.
+[7] A. Khazatsky, K. Pertsch, S. Nair, A. Balakrishna, S. Dasari, S. Karamcheti, S. Nasiriany,
+M. K. Srirama, L. Y. Chen, K. Ellis, et al. Droid: A large-scale in-the-wild robot manipulation
+dataset. arXiv preprint arXiv:2403.12945, 2024.
+[8] Q. Bu, J. Cai, L. Chen, X. Cui, Y. Ding, S. Feng, S. Gao, X. He, X. Hu, X. Huang, et al. Agibot
+world colosseo: A large-scale manipulation platform for scalable and intelligent embodied
+systems. arXiv preprint arXiv:2503.06669, 2025.
+[9] C. Chi, Z. Xu, C. Pan, E. Cousineau, B. Burchfiel, S. Feng, R. Tedrake, and S. Song. Universal
+manipulation interface: In-the-wild robot teaching without in-the-wild robots. arXiv preprint
+arXiv:2402.10329, 2024.
+[10] T. Z. Zhao, V. Kumar, S. Levine, and C. Finn. Learning fine-grained bimanual manipulation
+with low-cost hardware. arXiv preprint arXiv:2304.13705, 2023.
+[11] P. Wu, Y. Shentu, Z. Yi, X. Lin, and P. Abbeel. Gello: A general, low-cost, and intuitive
+teleoperation framework for robot manipulators. In 2024 IEEE/RSJ International Conference
+on Intelligent Robots and Systems (IROS), pages 12156–12163. IEEE, 2024.
+[12] R. Hoque, P. Huang, D. J. Yoon, M. Sivapurapu, and J. Zhang. Egodex: Learning dexterous
+manipulation from large-scale egocentric video. arXiv preprint arXiv:2505.11709, 2025.
+[13] R. Punamiya, S. Kareer, Z. Liu, J. Citron, R.-Z. Qiu, X. Cai, A. Gavryushin, J. Chen, D. Li-
+conti, L. Y. Zhu, et al. Egoverse: An egocentric human dataset for robot learning from around
+the world. arXiv preprint arXiv:2604.07607, 2026.
+[14] M. Lepert, J. Fang, and J. Bohg. Phantom: Training robots without robots using only human
+videos. In Conference on Robot Learning, pages 4545–4565. PMLR, 2025.
+[15] S. Kareer, D. Patel, R. Punamiya, P. Mathur, S. Cheng, C. Wang, J. Hoffman, and D. Xu.
+Egomimic: Scaling imitation learning via egocentric video. In 2025 IEEE International Con-
+ference on Robotics and Automation (ICRA), pages 13226–13233. IEEE, 2025.
+10
+
+
+[16] T. Chen, Z. Chen, B. Chen, Z. Cai, Y. Liu, Z. Li, Q. Liang, X. Lin, Y. Ge, Z. Gu, et al.
+Robotwin 2.0: A scalable data generator and benchmark with strong domain randomization
+for robust bimanual robotic manipulation. arXiv preprint arXiv:2506.18088, 2025.
+[17] N. M. M. Shafiullah, A. Rai, H. Etukuru, Y. Liu, I. Misra, S. Chintala, and L. Pinto. On
+bringing robots home. arXiv preprint arXiv:2311.16098, 2023.
+[18] L. Pei, H. Yuzhe, L. Wanlin, X. Chenxi, and J. Ziyuan. Dexmove: Learning tactile-guided
+non-prehensile manipulation with dexterous hands.
+In The Fourteenth International Con-
+ference on Learning Representations, 2026. URL https://openreview.net/forum?id=
+dT3ZciXvNX.
+[19] S. Nair, A. Rajeswaran, V. Kumar, C. Finn, and A. Gupta. R3m: A universal visual represen-
+tation for robot manipulation. arXiv preprint arXiv:2203.12601, 2022.
+[20] I. Radosavovic, T. Xiao, S. James, P. Abbeel, J. Malik, and T. Darrell.
+Real-world robot
+learning with masked visual pre-training. In Conference on Robot Learning, pages 416–426.
+PMLR, 2023.
+[21] Y. J. Ma, S. Sodhani, D. Jayaraman, O. Bastani, V. Kumar, and A. Zhang. Vip: Towards
+universal visual reward and representation via value-implicit pre-training.
+arXiv preprint
+arXiv:2210.00030, 2022.
+[22] A. S. Chen, S. Nair, and C. Finn. Learning generalizable robotic reward functions from” in-
+the-wild” human videos. arXiv preprint arXiv:2103.16817, 2021.
+[23] C. Wang, L. Fan, J. Sun, R. Zhang, L. Fei-Fei, D. Xu, Y. Zhu, and A. Anandkumar. Mimicplay:
+Long-horizon imitation learning by watching human play. arXiv preprint arXiv:2302.12422,
+2023.
+[24] M. Xu, Z. Xu, Y. Xu, C. Chi, G. Wetzstein, M. Veloso, and S. Song. Flow as the cross-domain
+manipulation interface. arXiv preprint arXiv:2407.15208, 2024.
+[25] J. Ren, P. Sundaresan, D. Sadigh, S. Choudhury, and J. Bohg. Motion tracks: A unified repre-
+sentation for human-robot transfer in few-shot imitation learning. In 2025 IEEE International
+Conference on Robotics and Automation (ICRA), pages 8802–8810. IEEE, 2025.
+[26] R. Zheng, D. Niu, Y. Xie, J. Wang, M. Xu, Y. Jiang, F. Casta˜neda, F. Hu, Y. L. Tan, L. Fu, et al.
+Egoscale: Scaling dexterous manipulation with diverse egocentric human data. arXiv preprint
+arXiv:2602.16710, 2026.
+[27] H. Luo, Y. Feng, W. Zhang, S. Zheng, Y. Wang, H. Yuan, J. Liu, C. Xu, Q. Jin, and Z. Lu.
+Being-h0: vision-language-action pretraining from large-scale human videos. arXiv preprint
+arXiv:2507.15597, 2025.
+[28] H. Luo, Y. Wang, W. Zhang, S. Zheng, Z. Xi, C. Xu, H. Xu, H. Yuan, C. Zhang, Y. Wang,
+et al. Being-h0. 5: Scaling human-centric robot learning for cross-embodiment generalization.
+arXiv preprint arXiv:2601.12993, 2026.
+[29] Q. Li, Y. Deng, Y. Liang, L. Luo, L. Zhou, C. Yao, L. Zeng, Z. Feng, H. Liang, S. Xu, et al.
+Scalable vision-language-action model pretraining for robotic manipulation with real-life hu-
+man activity videos. arXiv preprint arXiv:2510.21571, 2025.
+[30] T. Zhang, S. Xia, Y. Wang, and Q. Jin. Easymimic: A low-cost framework for robot imitation
+learning from human videos. arXiv preprint arXiv:2602.11464, 2026.
+[31] A. Mandlekar, S. Nasiriany, B. Wen, I. Akinola, Y. Narang, L. Fan, Y. Zhu, and D. Fox.
+Mimicgen: A data generation system for scalable robot learning using human demonstrations.
+arXiv preprint arXiv:2310.17596, 2023.
+11
+
+
+[32] S. Nasiriany, A. Maddukuri, L. Zhang, A. Parikh, A. Lo, A. Joshi, A. Mandlekar, and Y. Zhu.
+Robocasa: Large-scale simulation of everyday tasks for generalist robots.
+arXiv preprint
+arXiv:2406.02523, 2024.
+[33] L. Y. Chen, C. Xu, K. Dharmarajan, M. Z. Irshad, R. Cheng, K. Keutzer, M. Tomizuka,
+Q. Vuong, and K. Goldberg.
+Rovi-aug: Robot and viewpoint augmentation for cross-
+embodiment robot learning. arXiv preprint arXiv:2409.03403, 2024.
+[34] L. Y. Chen, K. Hari, K. Dharmarajan, C. Xu, Q. Vuong, and K. Goldberg. Mirage: Cross-
+embodiment zero-shot policy transfer with cross-painting. arXiv preprint arXiv:2402.19249,
+2024.
+[35] G. Ji, H. Polavaram, L. Y. Chen, S. Bajamahal, Z. Ma, S. Adebola, C. Xu, and K. Goldberg.
+Oxe-auge: A large-scale robot augmentation of oxe for scaling cross-embodiment policy learn-
+ing. arXiv preprint arXiv:2512.13100, 2025.
+[36] Y. Mu, T. Chen, Z. Chen, S. Peng, Z. Lan, Z. Gao, Z. Liang, Q. Yu, Y. Zou, M. Xu, et al.
+Robotwin: Dual-arm robot benchmark with generative digital twins. In Proceedings of the
+computer vision and pattern recognition conference, pages 27649–27660, 2025.
+[37] B. Liu, Y. Zhu, C. Gao, Y. Feng, Q. Liu, Y. Zhu, and P. Stone. Libero: Benchmarking knowl-
+edge transfer for lifelong robot learning. Advances in Neural Information Processing Systems,
+36:44776–44791, 2023.
+[38] O. Mees, L. Hermann, E. Rosete-Beas, and W. Burgard. Calvin: A benchmark for language-
+conditioned policy learning for long-horizon robot manipulation tasks. IEEE Robotics and
+Automation Letters, 7(3):7327–7334, 2022.
+[39] S. James, Z. Ma, D. R. Arrojo, and A. J. Davison. Rlbench: The robot learning benchmark &
+learning environment. IEEE Robotics and Automation Letters, 5(2):3019–3026, 2020.
+[40] X. Li, K. Hsu, J. Gu, K. Pertsch, O. Mees, H. R. Walke, C. Fu, I. Lunawat, I. Sieh, S. Kir-
+mani, et al. Evaluating real-world robot manipulation policies in simulation. arXiv preprint
+arXiv:2405.05941, 2024.
+[41] J. Gu, F. Xiang, X. Li, Z. Ling, X. Liu, T. Mu, Y. Tang, S. Tao, X. Wei, Y. Yao, et al. Maniskill2:
+A unified benchmark for generalizable manipulation skills. arXiv preprint arXiv:2302.04659,
+2023.
+[42] S. Tao, F. Xiang, A. Shukla, Y. Qin, X. Hinrichsen, X. Yuan, C. Bao, X. Lin, Y. Liu, T.-k.
+Chan, et al. Maniskill3: Gpu parallelized robotics simulation and rendering for generalizable
+embodied ai. arXiv preprint arXiv:2410.00425, 2024.
+[43] W. Pumacay, I. Singh, J. Duan, R. Krishna, J. Thomason, and D. Fox. The colosseum: A bench-
+mark for evaluating generalization for robotic manipulation. arXiv preprint arXiv:2402.08191,
+2024.
+[44] S. Fei, S. Wang, J. Shi, Z. Dai, J. Cai, P. Qian, L. Ji, X. He, S. Zhang, Z. Fei, et al.
+Libero-plus: In-depth robustness analysis of vision-language-action models. arXiv preprint
+arXiv:2510.13626, 2025.
+[45] X. Zhou, Y. Xu, G. Tie, Y. Chen, G. Zhang, D. Chu, P. Zhou, and L. Sun. Libero-pro: To-
+wards robust and fair evaluation of vision-language-action models beyond memorization. arXiv
+preprint arXiv:2510.03827, 2025.
+[46] S. A. Laboratory. Ebench: Elemental mobile manipulation benchmark, 2026. URL https:
+//internrobotics.github.io/EBench-doc/. Preprint coming soon.
+12
+
+
+[47] R. A. Potamias, J. Zhang, J. Deng, and S. Zafeiriou. Wilor: End-to-end 3d hand localization
+and reconstruction in-the-wild. In Proceedings of the Computer Vision and Pattern Recognition
+Conference, pages 12242–12254, 2025.
+[48] C. Si, Y. Liu, B. Ai, J. Xie, R. A. Potamias, C. Zheng, and H. Su. Anyhand: A large-scale
+synthetic dataset for rgb (-d) hand pose estimation. arXiv preprint arXiv:2603.25726, 2026.
+[49] Z. Yu, S. Zafeiriou, and T. Birdal. Dyn-hamr: Recovering 4d interacting hand motion from a
+dynamic camera. In Proceedings of the Computer Vision and Pattern Recognition Conference,
+pages 27716–27726, 2025.
+[50] Q. Team. Qwen3. 5: Accelerating productivity with native multimodal agents, february 2026.
+URL https://qwen. ai/blog.
+[51] N. Carion, L. Gustafson, Y.-T. Hu, S. Debnath, R. Hu, D. Suris, C. Ryali, K. V. Alwala,
+H. Khedr, A. Huang, et al.
+Sam 3: Segment anything with concepts.
+arXiv preprint
+arXiv:2511.16719, 2025.
+[52] S. Zhou, C. Li, K. C. Chan, and C. C. Loy. Propainter: Improving propagation and transformer
+for video inpainting. In Proceedings of the IEEE/CVF international conference on computer
+vision, pages 10477–10486, 2023.
+[53] E. Todorov, T. Erez, and Y. Tassa. Mujoco: A physics engine for model-based control. In 2012
+IEEE/RSJ international conference on intelligent robots and systems, pages 5026–5033. IEEE,
+2012.
+[54] K. Zakka. Mink: Python inverse kinematics based on MuJoCo, Feb. 2026. URL https:
+//github.com/kevinzakka/mink.
+[55] Y. Tian, Y. Yang, Y. Xie, Z. Cai, X. Shi, N. Gao, H. Liu, X. Jiang, Z. Qiu, F. Yuan, et al.
+Interndata-a1: Pioneering high-fidelity synthetic data for pre-training generalist policy. arXiv
+preprint arXiv:2511.16651, 2025.
+13
+
+
+Ego2Robot Appendix
+A Ego2Robot Pipeline Details
+14
+B
+Evaluation Framework Details
+17
+C Model Architecture Details
+19
+D Training Details
+19
+E
+Real Robot Experiment Details
+20
+F
+Additional Experimental Results
+21
+A
+Ego2Robot Pipeline Details
+A.1
+Hand Pose Estimation (Path B).
+Per-Frame Reconstruction. WiLoR [47] performs per-frame hand detection and regresses MANO
+parameters (θ, β, t), yielding 21 keypoints {pj}20
+j=0 and a hand mesh per frame. Detections are
+filtered by a SAM 3-generated hand mask: frames where more than 80% of projected keypoints fall
+outside the mask are discarded.
+Cross-Frame Association. WiLoR uses a YOLO-based hand detector that outputs bounding boxes
+and initial left/right labels. To build temporally consistent tracks, the frame with the highest com-
+bined left+right detection score serves as the seed. From the seed, we propagate bidirectionally:
+at each frame, each new detection is assigned to the hand whose previous wrist position is nearest
+in image space (ℓ2 distance). When multiple detections compete for the same hand, the highest-
+scoring one is kept. After association, a jump filter removes frames where the 3D wrist velocity
+exceeds max(4 × median velocity, 0.003 m/frame), indicating misdetections.
+Temporal Optimization. DynHaMR [49] refines the tracks by jointly optimizing MANO pose and
+shape parameters across the full sequence, minimizing:
+Ldyn = Ldata + λsmoothLsmooth + λbioLbio
+(6)
+where Ldata enforces consistency with per-frame WiLoR estimates, Lsmooth penalizes acceleration in
+wrist position and finger joint angles, and Lbio enforces biomechanical joint limits. The depth of
+reconstructed hands is constrained to [0.05, 0.4] m from the camera.
+Gap Handling. When hand detections are missing for consecutive frames, we apply gap-specific
+interpolation. Large gaps (>10 frames) are filled with the robot’s home configuration, with smooth
+blending transitions at the gap boundaries. The blend length is n = max(5, min(90, ⌈0.6npos +
+0.4nrot⌉)) frames, where npos = ∆p/3.25 mm and nrot = ∆θ/1.08◦are the number of frames
+needed at fixed blend speeds to cover the displacement. Small gaps (≤10 frames) use linear position
+interpolation + SLERP.
+A.2
+Subtask Segmentation (Path B).
+For long continuous recordings, we pre-split videos at 60-second boundaries. Each clip is sent to a
+VLM (Qwen3.5 [50]) along with the following prompt template:
+You are watching a first-person manipulation video ({duration}s).
+Task:
+"{task desc}"
+Segment this video by complete task goals.
+Each subtask should be
+14
+
+
+an independent, complete objective.
+Write a SHORT English action instruction (5--12 words) for each
+subtask.
+Output ONLY a JSON array:
+[{"description":..., "start time":...,
+"end time":...}, ...]
+The VLM returns subtask boundaries and natural language descriptions that serve as training in-
+structions.
+A.3
+Action Alignment Details.
+Handedness Sign. The sign s in the grasp-axis definition (Equation 3) is determined by the hand’s
+left/right identity: s = +1 for the right hand and s = −1 for the left hand, so that the grasp axis
+z points consistently regardless of handedness and both hands map to the same gripper frame. The
+wrist-to-fingertip vector d = pvf −pwrist that forms the gripper-normal axis y is taken directly from
+the MANO keypoints.
+Degenerate Orientation. When the thumb tip and virtual fingertip nearly coincide (gripper width
+w < 0.01 m), the grasp orientation degenerates; we freeze it to the last valid estimate. The same
+fallback is applied when z and d are nearly parallel (∥z × d∥≈0).
+Velocity Filtering. Per-frame detection jumps are removed by a velocity filter. For position velocity
+vt = ∥pt −pt−1∥, the threshold is:
+τt = max
+ 5 · median({vs}s), 0.9/fps
+
+(7)
+An analogous threshold with floor 10.0/fps rad/frame is used for rotational velocity. Frames ex-
+ceeding τt are replaced by interpolation from neighbors. The procedure is iterated for 2 rounds.
+Temporal Smoothing. Position and gripper width: Savitzky-Golay filter, window min(21, n), poly-
+nomial order min(3, window−1). Orientation: Gaussian-weighted SLERP, σ=10 frames, kernel
+size 21. Adjacent quaternions are hemisphere-corrected (qt →−qt when qt · qt−1 < 0) before
+interpolation.
+A.4
+Visual Alignment Details.
+Arm Segmentation. SAM 3 [51] uses the text prompt “person” with the middle frame as prompt
+anchor for temporal propagation. Long videos are processed in 400-frame chunks with 50-frame
+overlap; masks in overlap regions are merged via bitwise-OR. Post-processing: (i) gaps ≤3 frames
+are filled by interpolating neighboring masks; (ii) frames with mask area < 50% of the local median
+(window 11) are replaced by the nearest valid mask; (iii) morphological close with 5×5 elliptical
+kernel.
+Hand Removal.
+ProPainter [52] runs at fp16 with neighbor length = 10, ref stride = 10, sub-
+video length = 80, mask dilation = 4, RAFT iterations = 20.
+Base Pose Search. The optimization objective is defined in Equation 4. Here we detail the candidate
+generation and scoring. Candidates are generated in the camera coordinate frame with offsets scaled
+by reach r:
+• Lateral (left-right): r × {0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.2} (7 levels, sign-flipped per arm)
+• Forward-backward: r × {−0.1, 0.0, 0.1, 0.3, 0.5, 0.7, 0.9} (7 levels)
+• Vertical: r × {0.4, 0.2, 0.0, −0.2, −0.4} (5 levels)
+• Orientation: pitch {30◦, 45◦, 60◦} × yaw {−45◦, −20◦, 0◦, 20◦, 45◦} × roll {−15◦, 0◦, 15◦}
+Candidates with camera distance < 0.20 m, or with trajectory points beyond 0.9r from base or closer
+than 0.08 m to base, are discarded. Surviving candidates are scored by:
+S = FR(Tbase) −5.0 · |¯ρ −0.65|
+(8)
+where FR is the IK feasibility rate over up to 20 keyframes (using the mink IK solver, quadprog back-
+end, 100 iterations, 10−5 threshold). The second term is a reach penalty: ¯ρ =
+1
+|K|
+P
+k ∥T−1
+basepee
+k ∥/r
+15
+
+
+is the average end-effector distance from the base normalized by the kinematic reach r, and the
+penalty is minimized when ¯ρ = 0.65, encouraging the robot to operate at 65% of its maximum
+reach to retain kinematic margin for manipulation. We independently screen the top-5 candidates
+per arm, then jointly verify all 25 left–right combinations to select the final base placement.
+Depth-Aware Compositing. The main text (Equation 5) presents a unified depth-ordering rule. In
+practice, we separate the robot into arm body and gripper regions using MuJoCo’s per-geom seg-
+mentation masks. The arm body mask (robot mask=1 ∧gripper mask=0) is always composited
+onto the inpainted scene, since the arm is positioned between the camera and the workspace and is
+never occluded by scene objects. The gripper mask (gripper mask=1) undergoes per-pixel depth
+comparison: a gripper pixel at (u, v) is hidden when the scene depth Dscene(u, v) < Dsim(u, v) and
+the pixel is not within the dilated hand mask region, where Dscene is estimated by Depth Anything
+V3 and Dsim is rendered by MuJoCo. The hand mask is dilated with a 5×5 kernel (1 iteration)
+before compositing to prevent revealing inpainted boundaries along the original arm contour. The
+final overlay is:
+Iout(u, v) =
+(
+Isim(u, v)
+if (u, v) ∈Marm ∪Mgripper vis
+Iinpaint(u, v)
+otherwise
+(9)
+where Mgripper vis = Mgripper \ {(u, v) : Dscene < Dsim ∧(u, v) /∈Mhand}.
+A.5
+Quality Curation Details.
+L1 (Pipeline-internal). A frame is valid when: (i) hand detected, (ii) IK tracking error < 0.05 m,
+(iii) rendered robot visible (>0 pixels), (iv) no self-collision (MuJoCo contact check). Additional
+invalidation: bimanual cross-arm contacts > 1 or robot mask > 70% of image area.
+Stability Erosion. Short valid runs (< ⌊0.3 × fps⌋frames) sandwiched between invalid regions are
+eroded to invalid.
+L2 (Statistical). Two post-hoc statistical filters are applied: (i) Q1/Q99 filter: for each action di-
+mension, per-dataset Q1 and Q99 statistics are computed (excluding previously invalidated frames).
+Frames falling outside [Q1 −3(Q99 −Q1), Q99 + 3(Q99 −Q1)] are flagged. (ii) Sudden-change
+filter: for each step, residual, acceleration, and jerk are computed on state/action trajectories. Steps
+exceeding per-dimension thresholds (computed from the dataset’s distribution) are flagged. After
+both filters, episodes whose total invalid frame ratio exceeds 60% are discarded entirely.
+L3 (VLM Consistency). A VLM (Qwen3.5) audits each synthesized video for semantic consistency.
+The video is sampled at 4 fps and sent along with the subtask description. The prompt is:
+You are evaluating whether a manipulation video matches its text
+description.
+This is a ROBOT manipulation dataset.
+"Hand" refers to the robot’s
+gripper/end-effector.
+Many tasks use FAKE or SIMULATED objects as stand-ins for real
+objects.
+This is EXPECTED.
+Task Description:
+{description}
+Determine if the robot’s actions match the described task.
+Flag MAJOR MISMATCHES: wrong action type, wrong object category,
+wrong target location, or failed execution.
+Be tolerant of:
+fake/toy objects, minor appearance variations,
+small spatial deviations, different grasping approaches.
+Respond in JSON: {"is consistent":
+true/false, "confidence":
+0.0-1.0, "reasoning":
+"..."}
+Episodes judged inconsistent are discarded.
+A.6
+Color Randomization.
+Each rendered robot undergoes deterministic color randomization in HSV space: H ∼U(0, 1),
+S ∼U(0.3, 1), V ∼U(0.4, 1), applied uniformly across all links.
+16
+
+
+Table 3: Supported robot morphologies.
+Robot
+DOF
+Gripper (mm)
+Reach (m)
+Panda
+7
+0–80
+1.272
+Kinova Gen3
+7
+0–85
+1.337
+IIWA
+7
+0–85
+1.411
+Sawyer
+7
+14–79
+1.420
+FR3
+7
+0–80
+1.272
+xArm7
+7
+0–85
+1.290
+UR5e
+6
+0–85
+1.236
+UR10e
+6
+0–85
+1.627
+Jaco
+6
+0–125
+1.200
+ViperX
+6
+15–87
+0.911
+WidowX
+6
+11–55
+0.787
+ARX-L5
+6
+0–88
+0.855
+Piper
+6
+0–70
+0.883
+YAM
+6
+4–75
+0.866
+Aloha-Agilex
+6
+7–102
+0.853
+Figure 6: 15 supported robot morphologies. 3D models of all 15 robots.
+A.7
+Supported Robot Morphologies.
+Table 3 lists the 15 morphologies. Figure 6 shows the 3D models of all 15 robots.
+B
+Evaluation Framework Details
+B.1
+Perturbation Parameters.
+Randomized (standard OOD). The original RoboTwin 2.0 setting simultaneously applies back-
+ground texture replacement, lighting randomization, table height offset, and clutter. We decouple
+these into independent axes below, and additionally introduce Camera Offset, Robot Color, Para-
+phrased Instructions, and Unseen Objects as new evaluation dimensions.
+Visual Appearance: Background. Table and floor textures replaced with randomly sampled textures
+from a library. Lighting. Light positions and intensities randomized. Robot Color. Uniform hue
+shift from [0◦, 360◦) applied to all robot links.
+Scene Layout: Table Height. Vertical offset ±4 cm. Clutter. 3–5 distractor objects with random
+poses. Camera Offset. Head camera displaced up to 5 cm per axis.
+17
+
+
+Task Semantics: Paraphrased Instructions. 505 colloquially rephrased commands (human + LLM
+generated). Unseen Objects. 50 new tasks with object instances not present in the finetuning demon-
+strations (same category, different appearance/geometry), spanning seven manipulation families:
+• Move-to-pad/pot (10): move bottle pad, move cup pad, move bowl pad, move cup pot, move
+bottle pot, move mug pot, move apple pot, move seal pot, move pillbottle pot, move bowl pot
+• Place-in-basket (11): place soap basket, place mug basket, place perfume basket, place teabox
+basket, place toycar basket, place apple basket, place bottle basket, place cup basket, place cof-
+feebox basket, place saucecan basket, place hamburg basket
+• Place-on-stand (4): place cup stand, place mug stand, place bottle stand, place apple stand
+• Place-on-scale (3): place bottle scale, place cup scale, place mug scale
+• Put-in-cabinet (3): put apple cabinet, put seal cabinet, put bowl cabinet
+• Bimanual place-A-to-B (12): place cup left bottle, place mug right apple, place bottle left cup,
+place seal right mug, place mug left cup, place apple left mug, place bottle right apple, place seal
+left cup, place mug left bottle, place apple right cup, place cup right seal, place bottle left apple
+• Move-away (7): move cup away, move bottle away, move apple away, move mug away, move seal
+away, move bowl away, move pillbottle away
+Embodiment: Cross-Embodiment Transfer. The default embodiment is Aloha-Agilex, loaded as
+a single dual-arm URDF. For zero-shot cross-embodiment evaluation, we replace it with ARX-X5,
+UR5-WSG, or Franka Panda. Each alternative embodiment is loaded as two independent single-arm
+URDFs positioned symmetrically about the workspace center, with inter-arm base distances of 0.6 m
+(ARX-X5), 0.59 m (UR5-WSG), and 0.65 m (Franka) to accommodate different arm lengths. Initial
+EEF poses are aligned via IK, and all three camera extrinsics (head camera + two wrist cameras)
+are aligned across embodiments to ensure consistent starting conditions in the camera-frame action
+space.
+B.2
+Task List.
+The 50 tasks: adjust bottle, beat block hammer, blocks ranking rgb, blocks ranking size, click alarm-
+clock, click bell, dump bin bigbin, grab roller, handover block, handover mic, hanging mug, lift pot,
+move can pot, move pillbottle pad, move playingcard away, move stapler pad, open laptop, open
+microwave, pick diverse bottles, pick dual bottles, place a2b left, place a2b right, place bread bas-
+ket, place bread skillet, place burger fries, place can basket, place cans plasticbox, place container
+plate, place dual shoes, place empty cup, place fan, place mouse pad, place object basket, place
+object scale, place object stand, place phone stand, place shoe, press stapler, put bottles dustbin,
+put object cabinet, rotate qrcode, scan object, shake bottle, shake bottle horizontally, stack blocks
+three, stack blocks two, stack bowls three, stack bowls two, stamp seal, turn switch.
+Step limits per task range from 400 (e.g., click bell, adjust bottle) to 1700 (put bottles dustbin),
+with most tasks at 400. Complex multi-step tasks use higher limits: open microwave 1500, blocks
+ranking 1200, stack blocks three 1200, stack bowls 900–1200, hanging mug 900, stack blocks two /
+handover block 800, place cans plasticbox 800. New/unseen tasks default to 1000 steps.
+B.3
+Protocol.
+50 episodes/task, binary success. Aggregates: Visual = mean(BG, Light, Robot Color); Scene
+= mean(Height, Clutter, Camera); Embodiment = mean(ARX, UR5, Franka); Task = mean(Obj,
+Lang).
+B.4
+EBench Table Top.
+EBench [46] provides 7 table-top tasks in Isaac Sim: collect coffee beans, flip cup & collect cookies,
+frame against pen holder, install gear, peg in hole, put glass in glass box, tighten nut. Camera is
+higher than RoboTwin, closer to the egocentric perspective.
+18
+
+
+C
+Model Architecture Details
+The Qwen3.5-4B vision-language backbone processes multi-view RGB images (2–3 views per
+timestep) and a structured text prompt, producing a sequence of hidden states H ∈RL×d that jointly
+encode visual and linguistic information. Camera intrinsics K ∈R3×3 and extrinsics Twc ∈SE(3)
+are injected into the visual features via mRoPE positional encodings, enabling the model to reason
+about the 3D spatial relationship between the camera and the scene. The DiT action head conditions
+on H through cross-attention: a context generator compresses H into conditioning features C using
+8 learnable query tokens, and the DiT layers attend to C when predicting 32-step action chunks via
+flow matching (8 training / 4 inference steps).
+C.1
+Structured Prompt.
+The text input follows a two-field format:
+embodiment: {type}_{model}
+instruction: {task description}
+embodiment encodes data source and robot model: robot aloha (real robot), h2r arx (Ego2R
+with ARX), human ego (raw ego).
+Dropped to “None” with 15% probability during training.
+instruction is never dropped.
+C.2
+Camera-Frame Relative EEF.
+Each action step is 7-dim: 3D position delta ∆p, 3D rotation delta ∆ω (rotation vector), 1D gripper.
+Given the EEF-to-camera transformation Tce = T−1
+wcTwe with rotation component Rce, base-frame
+deltas are transformed:
+∆pcc = Rce ∆pee,
+∆Rcc = Rce ∆Ree R⊤
+ce
+(10)
+This naturally unifies data from different camera setups and robot morphologies without explicit
+extrinsic calibration, as described in Section 3.
+C.3
+Flow Matching.
+Given clean actions a0 and noise ϵ ∼N(0, I), the noised sample at t ∈[0, 1]:
+at = (1 −t) a0 + t ϵ
+(11)
+Training objective:
+L = Et,a0,ϵ ∥vθ(at, t, c) −(ϵ −a0)∥2
+(12)
+where c is the visual-language conditioning. Inference uses 4 Euler steps (∆t=1/4).
+D
+Training Details
+D.1
+Pretraining.
+8×A100 GPUs, batch 12/GPU, backbone lr 10−5→10−6 cosine (5K warmup), action head lr 10×
+(10−4→10−5), AdamW (β1=0.9, β2=0.95), bf16, ZeRO-1, 200K steps (∼19.2M frames), 8 diffu-
+sion steps/forward. No image augmentation.
+D.2
+Pretraining Data.
+Robot data comprises three sources: DROID [7] (∼511 h) provides real-world teleoperated demon-
+strations across diverse objects and scenes with a Franka arm. AgibotWorld [8] (∼2,404 h) is a
+large-scale real teleoperation dataset covering 180 manipulation tasks on humanoid platforms. In-
+ternData [55] (∼3,650 h) provides simulation-generated demonstrations across Franka, humanoid,
+and Aloha embodiments. Together these total ∼6,565 h. Ego2R data is derived from four egocentric
+19
+
+
+DROID
+AgibotWorld
+InternData
+(a) Robot Data (~6,565h)
+ANT
+EgoDex
+ViTRA
+EgoVerse
+(b) Ego2R Data (~18,561h)
+Figure 7: Pretraining data composition. Slices show per-source sampling weights (training mix);
+panel titles give the total data volume. (a) Robot (∼6,565 h). (b) Ego2R (∼18,561 h).
+sources (ANT 7 h, EgoDex 732 h, ViTRA 249 h, EgoVerse 954 h, totaling ∼1,940 h before process-
+ing) rendered across 15 morphologies, yielding 18,561 h after pipeline processing and quality cu-
+ration. The mixing ratios (1:3, 3:1, 1:1 Ego2R-to-Robot) are implemented via per-source sampling
+weights; all configurations process the same total number of frames. Figure 7 shows the per-source
+sampling weights used within each group.
+D.3
+Finetuning.
+All finetuning runs load pretrained weights.
+8×A100 GPUs, batch 12/GPU, backbone lr
+10−5→10−6 cosine (5K warmup), action head lr 10× (10−4→10−5), AdamW (β1=0.9, β2=0.95),
+bf16, ZeRO-2, ColorJitter, 8 diffusion steps/forward.
+RoboTwin Clean. 50 tasks × 50 demos (2,500 episodes), 50K steps, chunk 20, replan every 16.
+EBench Table Top. 7 table-top tasks × 400 demos (2,800 episodes), 50K steps, chunk 32.
+Real robot. See Section E for data details. 1:1 teleop-to-Ego2R mixing ratio, 50K steps, chunk 32.
+D.4
+Ablation Configurations.
+The ablation (Figure 3) uses only ego-sourced data (raw ego or Ego2R) for pretraining, excluding
+real robot data, to isolate the pipeline’s contribution:
+• Raw ego (∼1,940 h): egocentric video after pipeline quality filtering but without robot rendering.
+• Ego2R, 1 morphology (∼1,237 h): pipeline-processed, ARX-L5 only.
+• Ego2R, 5 morphologies (∼6,187 h): Aloha-Agilex, ARX-L5, FR3, ViperX, xArm7.
+• Ego2R, 10 morphologies (∼12,374 h): Aloha-Agilex, ARX-L5, FR3, IIWA, Jaco, Piper, UR5e,
+ViperX, YAM, xArm7.
+• Ego2R, 15 morphologies (∼18,561 h): all 15.
+• Ego2R (15) + Raw ego (∼20,501 h): 15-morphology Ego2R plus raw egocentric data.
+All ablation models are pretrained on the specified ego-sourced data only (no real robot data), then
+finetuned on RoboTwin Clean.
+E
+Real Robot Experiment Details
+E.1
+Platform and Tasks.
+ARX ACone dual-arm (6-DOF/arm, parallel gripper, head + two wrist RGB cameras, 15 Hz control,
+Replan every 32 steps).
+• Put Fruits (3 steps): place 3 fruits into a basket.
+20
+
+
+Figure 8: Ego play →Ego2R synthesis on real-world scenes. Top: original egocentric human
+manipulation. Bottom: Ego2R pipeline output with ACone robot overlay.
+Table 4: Real robot scoring.
+Task
+Step 1
+Step 2
+Step 3
+Step 4
+Put Fruits
+33.3
+33.3
+33.3
+—
+Put Blocks
+25
+25
+25
+25
+Fold Towel
+50
+50
+—
+—
+Sweep Trash
+25
+25
+25
+25
+Insert Screw
+25
+25
+25
+25
+• Put Blocks (4 steps): open drawer, place 2 blocks, close drawer.
+• Fold Towel (2 steps): two sequential folds.
+• Sweep Trash (4 steps): pick broom, sweep, dump, return broom.
+• Insert Screw (4 steps): bimanual handover and insertion of 2 screws.
+E.2
+Data.
+20 teleop demos per task (100 total) + ∼35 min ego play video across 5 scenes. Ego play pro-
+cessed via Path B (WiLoR, DynHaMR, Qwen3.5, Ego2R) to generate 675 ACone synthetic episodes.
+Teleop and Ego2R data are mixed at a 1:1 ratio during finetuning.
+E.3
+Ego Play to Ego2R Visualization.
+Figure 8 shows representative frames from the ego play data and corresponding Ego2R synthesis.
+The top row shows the original egocentric human manipulation; the bottom row shows the pipeline
+output with the robot (ACone) overlaid onto the inpainted scene.
+E.4
+Scoring.
+Sub-step partial scoring (Table 4), 100 points per task, 20 trials.
+F
+Additional Experimental Results
+F.1
+Comparison with Pi0.5.
+Pi0.5 [4] is evaluated under the same RoboTwin EEF settings (OpenPI framework, camera-frame
+relative EEF). Pi0.5 uses a different backbone and pretraining data.
+Figure 9 reports results.
+Ego2R+Robot (1:1) outperforms the Robot-only baseline across nearly all settings.
+21
+
+
+Background
+Lighting
+Robot Color
+0
+20
+40
+60
+80
+Success Rate (%)
+(a) Visual Appearance
+Table Height
+Clutter
+Camera Offset
+0
+20
+40
+60
+(b) Scene Layout
+ARX-X5
+UR5-WSG
+Franka
+0
+20
+40
+60
+Success Rate (%)
+(c) Embodiment
+New Tasks
+Paraphrased
+0
+20
+40
+60
+80
+(d) Task Semantics
+Pi0.5
+Robot-only
+Ego2R+Robot (1:1)
+Figure 9: Comparison with Pi0.5 across RoboTwin settings.
+F.2
+Per-Task Results.
+Table 5 reports per-task success rates on all 50 RoboTwin tasks under Clean and Randomized set-
+tings for five models: Pi0.5 and four of our models.
+22
+
+
+Table 5: Per-task results on RoboTwin including Pi0.5 (success rate %).
+Task
+Pi0.5
+Robot-only
+Ego2R (1:3) Ego2R (3:1) Ego2R (1:1)
+Clean Rand Clean Rand Clean Rand Clean Rand Clean Rand
+adjust bottle
+62.0
+18.0
+94.0
+77.0
+92.0
+79.0
+100.0 72.0
+89.0
+91.0
+beat block hammer
+48.0
+16.0
+63.0
+27.0
+64.0
+56.0
+57.0
+18.0
+65.0
+71.0
+blocks ranking rgb
+74.0
+16.0
+56.0
+60.0
+64.0
+63.0
+49.0
+43.0
+78.0
+60.0
+blocks ranking size
+32.0
+0.0
+30.0
+22.0
+46.0
+21.0
+43.0
+7.0
+52.0
+16.0
+click alarmclock
+44.0
+56.0
+96.0
+93.0
+100.0 87.0
+100.0 85.0
+100.0 100.0
+click bell
+32.0
+40.0
+100.0 95.0
+100.0 94.0
+100.0 93.0
+100.0 100.0
+dump bin bigbin
+72.0
+70.0
+54.0
+73.0
+72.0
+69.0
+81.0
+76.0
+86.0
+72.0
+grab roller
+94.0
+46.0
+98.0
+71.0
+68.0
+48.0
+91.0
+64.0
+89.0
+63.0
+handover block
+16.0
+0.0
+5.0
+2.0
+18.0
+4.0
+39.0
+9.0
+36.0
+9.0
+handover mic
+26.0
+4.0
+69.0
+13.0
+86.0
+34.0
+83.0
+17.0
+97.0
+23.0
+hanging mug
+10.0
+4.0
+14.0
+16.0
+14.0
+9.0
+12.0
+9.0
+10.0
+10.0
+lift pot
+8.0
+2.0
+93.0
+28.0
+84.0
+14.0
+95.0
+44.0
+93.0
+44.0
+move can pot
+28.0
+0.0
+47.0
+50.0
+30.0
+40.0
+42.0
+85.0
+47.0
+65.0
+move pillbottle pad
+60.0
+44.0
+63.0
+60.0
+68.0
+69.0
+41.0
+67.0
+74.0
+82.0
+move playingcard away
+90.0
+52.0
+74.0
+58.0
+88.0
+92.0
+88.0
+42.0
+92.0
+63.0
+move stapler pad
+22.0
+6.0
+23.0
+19.0
+34.0
+21.0
+30.0
+13.0
+43.0
+31.0
+open laptop
+68.0
+20.0
+77.0
+61.0
+74.0
+56.0
+64.0
+46.0
+75.0
+58.0
+open microwave
+26.0
+8.0
+77.0
+59.0
+42.0
+29.0
+37.0
+32.0
+50.0
+25.0
+pick diverse bottles
+56.0
+18.0
+60.0
+37.0
+58.0
+53.0
+71.0
+50.0
+70.0
+50.0
+pick dual bottles
+82.0
+14.0
+91.0
+59.0
+80.0
+77.0
+83.0
+55.0
+97.0
+54.0
+place a2b left
+60.0
+10.0
+40.0
+55.0
+58.0
+42.0
+54.0
+48.0
+73.0
+44.0
+place a2b right
+58.0
+14.0
+42.0
+49.0
+52.0
+41.0
+53.0
+51.0
+64.0
+53.0
+place bread basket
+68.0
+44.0
+75.0
+55.0
+72.0
+64.0
+76.0
+59.0
+79.0
+62.0
+place bread skillet
+86.0
+46.0
+76.0
+41.0
+76.0
+50.0
+80.0
+61.0
+87.0
+53.0
+place burger fries
+90.0
+78.0
+96.0
+83.0
+98.0
+81.0
+97.0
+88.0
+96.0
+88.0
+place can basket
+40.0
+0.0
+49.0
+25.0
+38.0
+9.0
+34.0
+15.0
+34.0
+16.0
+place cans plasticbox
+94.0
+74.0
+90.0
+68.0
+54.0
+68.0
+97.0
+59.0
+70.0
+59.0
+place container plate
+96.0
+58.0
+86.0
+76.0
+92.0
+79.0
+93.0
+73.0
+93.0
+81.0
+place dual shoes
+54.0
+12.0
+50.0
+30.0
+34.0
+27.0
+35.0
+17.0
+35.0
+19.0
+place empty cup
+74.0
+56.0
+73.0
+74.0
+86.0
+83.0
+88.0
+78.0
+88.0
+66.0
+place fan
+36.0
+30.0
+48.0
+54.0
+48.0
+24.0
+41.0
+50.0
+39.0
+46.0
+place mouse pad
+18.0
+0.0
+41.0
+34.0
+22.0
+36.0
+30.0
+25.0
+29.0
+33.0
+place object basket
+24.0
+4.0
+65.0
+50.0
+76.0
+28.0
+77.0
+51.0
+69.0
+48.0
+place object scale
+58.0
+44.0
+38.0
+46.0
+40.0
+33.0
+52.0
+45.0
+40.0
+47.0
+place object stand
+94.0
+40.0
+70.0
+75.0
+80.0
+77.0
+87.0
+71.0
+82.0
+82.0
+place phone stand
+40.0
+4.0
+65.0
+49.0
+48.0
+63.0
+70.0
+61.0
+75.0
+45.0
+place shoe
+64.0
+24.0
+84.0
+84.0
+78.0
+84.0
+63.0
+58.0
+75.0
+76.0
+press stapler
+42.0
+32.0
+86.0
+71.0
+82.0
+62.0
+76.0
+70.0
+83.0
+62.0
+put bottles dustbin
+14.0
+2.0
+25.0
+20.0
+42.0
+32.0
+41.0
+19.0
+50.0
+39.0
+put object cabinet
+22.0
+0.0
+41.0
+20.0
+30.0
+19.0
+39.0
+36.0
+43.0
+29.0
+rotate qrcode
+50.0
+2.0
+31.0
+17.0
+54.0
+16.0
+54.0
+36.0
+69.0
+37.0
+scan object
+62.0
+38.0
+62.0
+37.0
+66.0
+46.0
+66.0
+46.0
+56.0
+33.0
+shake bottle
+96.0
+72.0
+91.0
+75.0
+88.0
+89.0
+99.0
+75.0
+96.0
+87.0
+shake bottle horizontally
+98.0
+74.0
+98.0
+81.0
+84.0
+87.0
+99.0
+84.0
+97.0
+92.0
+stack blocks three
+68.0
+16.0
+14.0
+23.0
+14.0
+28.0
+10.0
+13.0
+28.0
+23.0
+stack blocks two
+80.0
+56.0
+75.0
+70.0
+82.0
+75.0
+77.0
+56.0
+95.0
+61.0
+stack bowls three
+38.0
+36.0
+50.0
+41.0
+40.0
+43.0
+48.0
+50.0
+47.0
+45.0
+stack bowls two
+82.0
+44.0
+76.0
+78.0
+66.0
+73.0
+73.0
+67.0
+72.0
+72.0
+stamp seal
+32.0
+2.0
+35.0
+42.0
+46.0
+30.0
+34.0
+30.0
+44.0
+42.0
+turn switch
+56.0
+40.0
+55.0
+42.0
+40.0
+42.0
+53.0
+41.0
+50.0
+48.0
+Average
+54.9
+27.7
+62.2
+50.9
+61.4
+51.0
+64.1
+49.2
+68.1
+53.5
+23

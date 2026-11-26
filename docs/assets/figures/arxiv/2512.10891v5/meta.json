@@ -1,0 +1,94 @@
+{
+  "version": 2,
+  "extractor": "pymupdf-images",
+  "figures": [
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-001.webp",
+      "caption": "",
+      "page": 1,
+      "index": 1,
+      "width": 820,
+      "height": 2458
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-002.webp",
+      "caption": "",
+      "page": 1,
+      "index": 2,
+      "width": 3277,
+      "height": 2458
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-003.webp",
+      "caption": "",
+      "page": 1,
+      "index": 3,
+      "width": 1120,
+      "height": 639
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-004.webp",
+      "caption": "",
+      "page": 1,
+      "index": 4,
+      "width": 800,
+      "height": 456
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-005.webp",
+      "caption": "",
+      "page": 1,
+      "index": 5,
+      "width": 2659,
+      "height": 2106
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-006.webp",
+      "caption": "",
+      "page": 3,
+      "index": 6,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-007.webp",
+      "caption": "",
+      "page": 3,
+      "index": 7,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-008.webp",
+      "caption": "",
+      "page": 3,
+      "index": 8,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-009.webp",
+      "caption": "",
+      "page": 3,
+      "index": 9,
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-010.webp",
+      "caption": "",
+      "page": 31,
+      "index": 10,
+      "width": 4096,
+      "height": 1024
+    },
+    {
+      "url": "assets/figures/arxiv/2512.10891v5/fig-011.webp",
+      "caption": "",
+      "page": 32,
+      "index": 11,
+      "width": 4096,
+      "height": 2048
+    }
+  ]
+}

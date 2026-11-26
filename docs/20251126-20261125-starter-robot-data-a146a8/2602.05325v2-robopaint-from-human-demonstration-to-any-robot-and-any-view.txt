@@ -1,0 +1,744 @@
+RoboPaint: From Human Demonstration to Any
+Robot and Any View
+Jiacheng Fan1, Zhiyue Zhao3,‡, Yiqian Zhang1, Chao Chen1, Peide Wang1, Hengdi Zhang1, Zhengxue
+Cheng1,2,†
+1Paxini Tech. 2Shanghai Jiao Tong University 3Zhejiang University
+‡Work done during an internship at Paxini Tech., †Corresponding author
+Acquiring large-scale, high-fidelity robot demonstration data remains a critical bottleneck for scaling
+Vision-Language-Action (VLA) models in dexterous manipulation. We propose a Real-Sim-Real data
+collection and data editing pipeline that transforms human demonstrations into robot-executable,
+environment-specific training data without direct robot teleoperation. Standardized data collection
+rooms are built to capture multimodal human demonstrations (synchronized 3 RGB-D videos, 11
+RGB videos, 29-DoF glove joint angles, and 14-channel tactile signals). Based on these human
+demonstrations, we introduce a tactile-aware retargeting method that maps human hand states
+to robot dex-hand states via geometry and force-guided optimization. Then the retargeted robot
+trajectories are rendered in a photorealistic Isaac Sim environment to build robot training data. Real
+world experiments have demonstrated: (1) The retargeted dex-hand trajectories achieve an 84% success
+rate across 10 diverse object manipulation tasks. (2) VLA policies (Pi0.5) trained exclusively on our
+generated data achieve 80% average success rate on three representative tasks, i.e., pick-and-place,
+pushing and pouring. To conclude, robot training data can be efficiently "painted" from human
+demonstrations using our real-sim-real data pipeline. We offer a scalable, cost-effective alternative to
+teleoperation with minimal performance loss for complex dexterous manipulation.
+Date: February 10, 2026
+1
+Introduction
+Recently, researchers have been working toward building general-purpose robotic agents using large Vision-
+Language-Action (VLA) models. Much like the evolution of Large Language Model or Vision Model, the
+performance of robotic systems is fundamentally tied to the scale, diversity, and quality of the underlying
+training data. High-fidelity demonstrations provide the essential mapping between multi-modal perceptions
+and precise motor commands, helping robots to learn complex manipulation skills. As robotics moves from
+simple pick-and-place tasks to more delicate, contact-heavy tasks, the demand for high-quality data that
+captures both precise motion and physical interaction has become increasingly critical.
+Despite its importance, collecting high-quality robot data remains a significant bottleneck. Traditional
+teleoperation systems (Collaboration (2025) Gao et al. (2024) Black et al. (2024)) offer high-fidelity control
+but suffer from limited scalability and high hardware costs, often requiring expert operators and physical
+robot platforms for every minute of collected data. To reduce the cost, handheld interfaces such as UMI
+(Chi et al. (2024b)) have been introduced. But, this kind of device sacrifices the dexterity required for
+complex multi-fingered manipulation, which limits the data to only train simple gripper-style end-effectors.
+Meanwhile, many researchers use passive human videos from the web (Mandlekar et al. (2023)) to generate
+robot demonstration. However, this approach faces a major challenge known as the "embodiment gap." This
+gap arises from structural and kinematic differences between human and robot hands, and the lack of tactile
+data in videos, which together hinder precise skill transfer.
+To bridge these gaps, we propose RoboPaint, a novel Real-Sim-Real data pipeline designed to scale high-fidelity
+dexterous manipulation datasets. Our approach begins with a high-precision Data-Acquisition Room where
+human operators, equipped with instrumented gloves, perform complex tasks. By capturing synchronized
+multi-view RGB-D video, joint kinematics, and tactile pressure maps, we record a complete "physical footprint"
+arXiv:2602.05325v2  [cs.RO]  7 Feb 2026
+
+
+Multimodal Data Acquisition
+Joint Angles
+Cross Embodiment Inpating
+Tactile Data 
+RGB Vision
+Human 
+Demonstration 
+Dex-Tactile
+Retargeting 
+UR5
+ToRA Double
+Different Embodiment
+Franka
+Forces(N)  of  14
+Tactile  Sensor
+Agilex
+ToRA One
+Unitree G1
+Timestamp (t)
+Joint Angles (rad)
+Different Views of ToRa
+Different Views of UR5
+Figure 1 RoboPaint data pipeline. Our data pipeline can paint robot demonstration from multimodal data collected
+from human demonstration. The cross-embodiment problem between human and robot is resolved by our Dex-Tactile
+retargeting method.
+of human intent. To overcome the embodiment gap, we introduce a Dex-Tactile joint retargeting method
+that optimizes for both kinematic alignment and contact consistency in 3D space. Furthermore, we leverage
+3D Gaussian Splatting (3DGS) to reconstruct photorealistic digital twins of the deployment environment.
+This allows us to "paint" human demonstrations onto any target robot embodiment within a high-fidelity
+simulation, generating massive-scale, multi-modal datasets that are ready for real-world VLA training.
+Our main contributions are summarized as follows:
+• We developed a high-fidelity multimodal data acquisition system capable of synchronously recording
+11 channels of RGB visual signals (each has the resolution of 1200 × 1920), 3 channels of RGB-D
+multi-modal signals (each has the resolution of 720 × 1280), 15 channels of tactile signals (in total
+resolution of 3465 × 3), and 29 channels of proprioceptive joint signals (in total of 29 × 1).
+• We propose RoboPaint, a comprehensive data processing pipeline that integrates pose estimation,
+dex-tactile retargeting, and static scene construction to transform human demonstrations into robot-
+executable data. Our data processing toolkit is released: https://github.com/px-DataCollection/
+px_omnisharing_dataprocess_kit.
+• Extensive result demonstrate that RoboPaint achieves accurate modeling with an average contact error
+of only 3.86 mm and enables real-world robot motion replay with a success rate of 84%. Furthermore,
+VLA models trained on our "painted" data achieved an overall manipulation success rate of 80%.
+2
+Related Works
+Robot Data Collection. A variety of approaches have been developed for robot data collection, including
+leader-follower teleoperation systems such as ALOHA (Zhao et al. (2023) Team et al. (2024)) and GELLO (Wu
+et al. (2024b)), as well as interfaces based on VR/AR controllers (Jang et al. (2022) Khazatsky et al. (2024)),
+motion-capture systems (Bu et al. (2025)), Project Aria (Kareer et al. (2025)), and smartphones (Wu et al.
+(2024a) Mandlekar et al. (2021)). These methods all rely on real robot tele-operation, which, as mentioned
+before, imposes limitations in terms of scalability, cost, and data diversity. Alternative approaches, such as
+the UMI gripper (Chi et al. (2024b)) and DOBB-E (Shafiullah et al. (2023)), enable data collection using
+handheld devices without full robotic platforms. However, they lack the dexterity required for fine-grained
+
+
+manipulation tasks, limiting their applicability to more complex scenarios. In contrast, our data collection
+setup preserves the high dexterity of human manipulation while simultaneously capturing high-quality visual
+and tactile signals, providing a more reliable avenue for constructing high-quality embodied datasets.
+Human-Robot Visual Transfer. A key challenge in leveraging human demonstrations for robot learning lies in the
+embodiment gap: human and robot morphologies differ significantly in appearance, making raw human data
+unsuitable for direct use in training embodied policies. To mitigate this, prior work has explored visual-domain
+adaptation through image editing or visual domain normalization. For instance, RoviAug (Chen et al. (2024))
+removes the original robot from each image and re-renders a target robot in the same pose before compositing
+it into the scene. Shadow (Lepert et al. (2025)) replaces all robot pixels with segmentation masks during
+both training and inference to enforce a consistent input distribution. Similar strategies have been applied to
+human-to-robot transfer: EgoMimic (Kareer et al. (2025)) replaces human arms with black mask and overlays
+red line segments to mimic robotic arm trajectories. AR2-D2 (Duan et al. (2023)) combines image inpainting
+with AR(Augmented Reality) rendering to structurally transform human demonstrations. Although these
+methods improve compatibility, the mismatch between human and robot remains. We align human motions
+with target robot embodiments directly in 3D space and render into 2D images, which helps producing more
+physically plausible and visually consistent data.
+Learning on Human Data. Many studies have attempted to use human video data (Bahl et al. (2022) Bharadhwaj
+et al. (2024) Wang et al. (2023) Xu et al. (2023)), such as YouTube videos, to improve the generalization
+capability of robot policies. Some methods (Jang et al. (2022) Jain et al. (2024)) rely on paired human-robot
+data to bridge this gap. Others (Zhu et al. (2025)), estimate object poses from video demonstrations and learn
+robot policies based on object trajectories, while methods (Heppert et al. (2024) Hsu et al. (2025)) track human
+body points to learn robot motion strategies. However, the structure of human hand and robot dex-hand are
+different, which hinders direct robot policy training. To address this challenge, we introduce a Dex-Tactile
+joint retargeting method that jointly optimizes kinematic alignment and tactile contact consistency, enabling
+precise, physics-aware transfer of human manipulation skills to dexterous robot embodiments.
+3
+Method
+As illustrated in Fig.2, our Real-Sim-Real data pipeline consists of three key stages. First, high-fidelity human
+demonstrations are captured in the Data-Acquisition-Rooms using 11 synchronized of RGB cameras and 3
+synchronized RGB-D cameras. Second, 6D poses of the human wrists and manipulated objects are estimated.
+Based on glove joint angles, we develop a Dex-Tactile retargeting algorithm to map the human hand states to
+feasible target robot dex-hand states. Concurrently, the deployment scene is reconstructed using metrically
+aligned 3D Gaussian Splatting to enable photorealistic simulation. Third, the retargeted trajectories are
+transformed into the robot base coordinate frame and replayed in Isaac Sim, where they are rendered against
+the reconstructed 3D Gaussian Splatting background. Finally, the rendered visual observations, retargeted
+tactile signals, and robot action-state sequences are temporally aligned and packaged into multimodal datasets
+for training Vision-Language-Action (VLA) models.
+3.1
+Human Data Acquisition
+To support large-scale, high-fidelity robot learning from human demonstrations, we have constructed many
+dedicated Data-Acquisition-Rooms, each equipped with a multi-camera array comprising both high-resolution
+RGB cameras and calibrated RGB-D sensors (Intel RealSense D455). All cameras are rigidly mounted and
+pre-calibrated with respect to the table world coordinate, enabling accurate 3D reconstruction and cross-view
+alignment of manipulation trajectories. In addition to constructing dedicated Data-Acquisition-Rooms, we
+have also built a structured object asset library to streamline asset management and reuse. Prior to data
+collection, all manipulated objects are scanned using a structured-light 3D scanner to generate high-quality
+digital assets, which are subsequently registered into the scene and used for downstream pose estimation and
+simulation.
+During data collection, human operators perform a diverse repertoire of dexterous manipulation tasks such as
+grasping, lifting, pouring, insertion, and tool use while wearing custom-built instrumented gloves. These gloves
+
+
+Figure 2 System Overview of the Real-Sim-Real Pipeline. Our framework begins with high-precision human data
+collection using instrumented gloves under our multiview Data-Acquisition-Room. The raw data is then processed
+through object pose estimation and Dex-Tactile joint retargeting to obtain the movement of target robot embodiment
+and object. The deployment scene is then reconstructed via 3D Gaussian Splatting and imported into simulation
+environment. Finally, we drive robot and objects accordingly and record robot demonstration from arbitrary view.
+integrate two complementary sensing modalities. High-precision magnetic rotary encoders are embedded at
+each finger joint to capture articulation angles with sub-degree resolution, and an array of Hall-effect-based
+tactile sensors is distributed across the palmar and fingertip regions to measure normal contact forces. Both
+sensor streams are sampled at high frequency and are hardware-synchronized with the visual system.
+Concurrently, the multi-camera system records synchronized RGB and depth video streams at 30,Hz. A
+centralized time server ensures microsecond-level alignment across all modalities via hardware triggers and
+software timestamp interpolation. The resulting multimodal data, comprising RGB/RGB-D video, glove joint
+kinematics, and spatiotemporal tactile maps, are packaged into a unified, hierarchical HDF5 dataset with the
+following structure per demonstration sequence of duration T:
+Ii = {imgt
+human}T
+t=1
+(1)
+JGlove = {jt
+Glove}T
+t=1
+(2)
+ΓGlove = {γt
+Glove}T
+t=1,
+γt
+Glove = {fi}M
+i=1
+(3)
+where, Ii denotes the image stream from the i-th camera. imgt
+human ∈RH×W ×3 is the RGB frame at timestamp
+t. JGlove captures hand kinematics via 20-dimensional joint angle vectors (5 joints across 4 fingers), while
+ΓGlove encodes the spatial pressure distribution. Specifically, γt
+Glove ∈RM contains force readings from M = 32
+tactile sensors normalized to [0, 1]. This dataset serves as the foundational input for our cross-embodiment
+retargeting pipeline, enabling faithful transfer of dexterous skills to robotic platforms.
+This rich, temporally aligned, and geometrically grounded dataset provides a comprehensive record of human
+intent, hand morphology, and physical interaction. It serves as the foundational input for our cross-embodiment
+retargeting pipeline, enabling faithful transfer of dexterous skills to robotic platforms with dissimilar kinematic
+structures.
+
+
+3.2
+Cross-Embodiment Modeling
+3.2.1
+Pose Estimation
+Based on the collected raw data, we estimate 6D poses of both human wrists and manipulated objects in the
+RGB-D camera coordinate. To track wrist motion robustly, we attach ArUco markers to custom wristbands
+worn by the operator. The pose of each marker is recovered using a sub-pixel accurate ArUco detector,
+yielding temporally smooth trajectories even under partial occlusion. For object pose estimation, we employ
+FoundationPose (Wen et al. (2024)) to achieve metrically accurate 6D object localization under varying
+lighting and clutter.
+Let PGlove = {pt
+Glove}T
+t=1 denote the estimated 4×4 homogeneous pose matrices of the right and left wrists,
+respectively. Similarly, the object poses are denoted as PObject = {pt
+Object}T
+t=1. All poses are expressed in the
+RGB-D camera coordinate and serve as inputs to the retargeting module.
+3.2.2
+Dex-Tactile Retargeting
+Due to significant morphological differences between human hands and robotic dexterous hands (e.g., finger
+length, joint limits, actuation topology), raw glove data cannot be directly executed on the robot. Inspired
+by recent teleoperation frameworks (Qin et al. (2023)), we design a physics-aware retargeting pipeline that
+maps human hand states to feasible robot dexterous hand states. In contrast to prior approaches that solely
+enforce geometric alignment between end-effectors, our method explicitly incorporates tactile feedback as an
+additional constraint during retargeting.
+Specifically, given the glove inputs (JGlove, PGlove, ΓGlove), our method optimizes for the target Paxini DexH13
+states (JDex, PDex, ΓDex) by minimizing both kinematic and tactile constraints. Formally, at time stamp t,
+the retargeting minimizes the following energy function:
+L = Lkin + Ltac
+(4)
+The kinematic term Lkin is defined to align the spatial configuration:
+Lkin = 1
+N
+N
+X
+i=1
+ λpos∥pGlove
+i
+−pDex
+i
+∥2 + λdir∥dGlove
+i
+−dDex
+i
+∥2
+
+(5)
+Complementarily, the tactile term Ltac enforces contact consistency:
+Ltac = 1
+M
+M
+X
+j=1
+wgj∥gj −NNDex(gj)∥2
+(6)
+where, p(·)
+i
+and d(·)
+i
+denote the 3D positions and orientation vectors of corresponding fingertip keypoints for
+the glove and dex-hand, respectively, balanced by weighting coefficients λpos and λdir. The term gj represents
+the j-th tactile point on the glove, which is mapped to the dex-hand surface via the pre-defined anatomical
+correspondence function NNDex(·). To prioritize active contact regions, the weight wgj is computed from the
+normalized net force Fj ∈[0, 1] via the sigmoid activation:
+wgj = [1 + exp(−20(Fj −0.5))]−1
+(7)
+In addition to retargeting joint angles and end-effector poses, we also synthesize tactile signals for the dexterous
+hand based on its retargeted configuration. Specifically, given the retargeted joint angles JDex, the 3D positions
+of tactile points on dex-hand can be computed through forward kinematic. For each glove tactile point gi, we
+identify its anatomically corresponding dex-hand tactile point qi via the structural mapping NNDex(·). The
+spatial discrepancy between the human and robot tactile sites is then quantified by their Euclidean distance:
+δi = ∥gi −qi∥2
+(8)
+Intuitively, smaller δi implies better geometric alignment and thus higher fidelity in tactile transfer. We
+leverage this insight to modulate the original glove tactile signals using a distance-aware attenuation function.
+
+
+Let γi denote the i −th tactile signal of γt
+Glove. The retargeted tactile signal for the dex-hand is then defined
+as:
+ˆγi = γi ·
+1
+1 + exp
+ −α(δi −β)
+
+(9)
+where α > 0, β ≥0 are tunable hyperparameters controlling the sensitivity and threshold of tactile attenuation.
+In practice, we set β to the expected alignment error under ideal retargeting (e.g., 5–10 mm), and α to sharpen
+the transition (e.g., α = 20).
+The resulting retargeted tactile signal ΓDex = {γt
+Dex}T
+t=1, where γt
+Dex = { ˆfi}M
+i=1, prioritizes tactile fidelity over
+mere geometric alignment. By attenuating tactile responses based on the spatial discrepancy between human
+and robot fingertips, our method ensures that the contact forces applied to the object remain consistent with
+human intent. This tactile-aware retargeting is crucial for preserving the physical interaction semantics—such
+as grip strength and contact timing—thereby enabling reliable execution of force-sensitive manipulation tasks.
+By minimizing L at each time stamp, we obtain retargeted joint trajectories and end-effector poses for the
+dexterous hand. Consequently, the original glove states (JGlove, PGlove, ΓGlove) are transformed into dex-hand
+states (JDex, PDex, ΓGlove) via the retargeting operator:
+PDex, JDex, ΓGlove = Retarget(PGlove, JGlove, ΓDex)
+(10)
+where, JDex = {jt
+Dex}T
+t=1 and PDex = {pt
+Dex}T
+t=1 denote the joint angles and homogeneous pose matrices
+(expressed in the RGB-D camera frame) of the dex-hand.
+For now, these poses remain anchored in the camera coordinate system and must be transformed into the
+robot’s operational space. Let M denote the calibrated extrinsic transformation from the RGB-D camera
+frame to the robot base frame. Applying M yields robot-centric poses:
+PRobotTCP = MPDex
+(11)
+PObjectInRobot = MPObject
+(12)
+where PRobotTCP = {pt
+RobotT CP } represents the poses of the robot Tool Center Point (TCP), and PObjectInRobot =
+{pt
+ObjectInRobot} represents the poses of the object relative to the robot base.
+3.3
+Rendering Environment-Specific Robot Data
+3.3.1
+Scene Reconstruction
+Faithful background rendering is critical for sim-to-real transfer. To this end, we reconstruct the workspace
+as a 3D Gaussian Splatting (3DGS) model (Kerbl et al. (2023)), which enables real-time, photorealistic
+novel-view synthesis.
+The reconstructed 3DGS must be aligned with the simulation environment in scale, rotation, and translation.
+Following the protocol of Re3SIM (Han et al. (2025)), we place a planar ArUco marker of known physical size
+(e.g., 10 cm) on the worktable during scanning. Let Preal = {xreal
+j
+} denote 3D points of the marker corners
+measured from real world, and P3DGS = {x3DGS
+j
+} their counterparts in 3DGS. We compute a similarity
+transformation S = (s, R, t) that minimizes:
+min
+s,R,t
+X
+j
+sRx3DGS
+j
++ t −xreal
+j
+2
+2 ,
+(13)
+This closed-form solution ensures metric alignment between real and virtual environments. Once aligned, the
+3DGS model is exported as a Universal Scene Description (USD) asset and imported into Isaac Sim, serving
+as the static background for dynamic rendering. This step guarantees geometric and photometric consistency,
+thereby reducing the domain gap in visual observations.
+
+
+3.3.2
+Robot Data Rendering
+As demonstrated in recent literature, visual input plays a pivotal role in the success of embodied intelligence
+models. High-fidelity visual rendering significantly enhances policy learning and task execution accuracy
+by providing richer geometric and semantic cues. To this end, we employ a hybrid rendering scheme in
+Isaac Sim 5.1, where the static background environment is rendered using 3D Gaussian Splatting (3DGS) for
+photorealism, while dynamic objects and robotic manipulators are rendered using high-quality mesh models.
+The entire rendering environment’s coordinate system is aligned with the robot base frame. Specifically, at
+each time step t, the joint angles of the robot arms are computed using an inverse kinematics (IK) solver
+based on the target pose matrices pt
+RobotTCP of the dex-hand. The resulting joint angles drive the robot arms
+and their end-effectors, while object poses pt
+ObjectInRobot drive the motion of manipulated objects at the same
+time.
+To achieve high-quality rendering of dynamic components, we utilize the path-tracing rendering engine
+provided by Isaac Sim. This ensures realistic lighting and shadow effects, crucial for simulating complex
+interactions between the robot and its environment. At each time step, the visual scene is composed by
+overlaying the dynamically rendered robot and objects onto the static 3DGS background. This approach not
+only guarantees photorealism but also supports flexible image editing from arbitrary viewpoints and robot
+embodiments.
+Finally, the rendered visual images and other modalities are packaged into VLA training datasets. Specifically,
+at time stamp t, the robot action data at is defined as:
+at = [post, rott, jt
+Dex]
+(14)
+Where post, rott ∈R3 represent the translation and rotation direction vector derived from the robot TCP
+pose PRobotTCP, respectively, and jt
+Dex ∈RN denotes the dex-hand joint angles. In addition to standard
+action and visual data, we optionally incorporate tactile feedback processed as tactile images following the
+ObjTac format (Cheng et al. (2025)). The integrated training data dt is then represented as:
+dt = [at, imgt
+visual, (imgt
+tactile)]
+(15)
+Here, imgt
+visual denotes the rendered visual observation described previously, while imgt
+tactile is the processed
+tactile heatmap capturing the contact forces and pressures experienced by the robot’s fingertips. This
+comprehensive dataset provides a robust foundation for training VLA models.
+4
+Experiments
+We evaluate our method from two aspects: simulation evaluation and real-world evaluation on Vision-Language-
+Action (VLA) models. In simulation evaluation part, we visually evaluate the precision of pose estimation
+and tactile signal obtained from our data acquisition pipeline. Besides, we visually evaluate the fidelity of the
+edited data compared with the real data. As for the downstream performance of Vision-Language-Action
+(VLA) models trained on our data, we conduct three different tasks for evaluation.
+4.1
+Simulation Evaluation
+To verify the precision of our originally collected human demonstration data, we perform a re-projection
+analysis in the image space. Specifically, based on the collected multi-modal data, we can compute the
+wrist pose and object pose under world coordinate system. As a result, 3D glove can be reconstructed
+using joint angle and glove URDF. Furthermore, the tactile contact points can be computed by mapping the
+sensor coordinate into world coordinate via forward kinematics of the instrumented glove. With all of above
+information, we re-project the estimated 3D glove, 3D objects, and tactile contact points (annotated with
+red-to-blue point according to its contact force) back onto the corresponding RGB frames using the intrinsic
+and extrinsic camera parameters.
+The raw image and the re-projected results are shown in the first and second rows of Fig.3, respectively.
+Subjective inspection across hundreds of frames shows tight alignment between re-projected 3D gloves and
+
+
+Figure 3 Simulation validation of our data collection pipeline and Real-Sim-Real data processing pipeline. The first
+row is the raw images of collected data. The second row is the re-projection results of glove, object and tactile point.
+The last row is the rendered images using our Real-Sim-Real data pipeline.
+Spray Bottle
+Dish Soap Bottle
+Scented Beads Bottle
+Camera
+Plastic Cup
+Coconut Juice Box
+Coconut Water Bottle
+Laundry Beads Box
+Hand Drill
+Fabric Softener Bottle
+(b) Contact Error 
+(c) Success Rate 
+(a) Diverse Objects
+Figure 4 Contact error in the simulation enviroment and success rates of real-world replay for different objects. Each
+object was tested on 10 demonstrations using retargeted DexH13 joint angles and retargted dex-hand end trajectories.
+their physical counterparts, as well as precise overlay of object meshes onto real-world objects. Crucially,
+the reprojected tactile contact points consistently coincide with visible regions of finger-object interaction
+(e.g., fingertips pressing against a mug handle or tool surface), and the magnitude of the rendered force
+correlates with observed deformation or grip intensity. This cross-modal consistency confirms the temporal
+synchronization and geometric accuracy of our multimodal data pipeline, establishing a reliable foundation
+for subsequent retargeting and simulation.
+Moreover, these raw data are further processed by our Real-Sim-Real pipeline using two robot embodiment:
+UR5 and Paxini ToRA One. The final generated visual images are presented in the last row of Fig.3. It can
+be seen that our method generates photorealistic robot demonstration data.
+To further validate the accuracy of our proposed Dex-Tactile retargeting method, we evaluate retargeting
+accuracy across 10 diverse objects with varying shapes. The 10 objects are shown in Fig.4 (a). For each
+object, by importing both the high-fidelity object and the corresponding retargeted dex hand, we replay
+the retargeted manipulation process in Isaac Sim. During replay, the original glove tactile contact points
+are mapped into the tactile contact points of the dex hand using our anatomical correspondence function
+NNDex(·). We then calculate the Euclidean distance between these mapped points and the actual simulated
+contact locations on the dex-hand surface. The results over 10 diverse objects are reported in Fig.4 (b). The
+average error of tactile contact points is 3.86 mm. The results confirm that our dex-tactile retargeting method
+
+
+Table 1 Real-world experimental results on different models using different data.
+Task
+DP
+Pi05 (w/ wrist camera)
+Pi05 (w/o wrist camera)
+Tele
+Paint
+Tele
+Paint
+Tele
+Paint
+Pick and place
+90.0%
+40.0%
+100.0%
+70.0%
+90.0%
+40.0%
+Push cuboid
+100.0%
+100.0%
+100.0%
+100.0%
+90.0%
+70.0%
+Pour bottle
+40.0%
+10.0%
+100.0%
+70.0%
+70.0%
+30.0%
+Avg.
+76.6%
+50.0%
+100.0%
+80.0%
+83.3%
+46.6%
+produces dex hand actions that are both geometrically valid and interaction-consistent.
+4.2
+Real-World Evaluation
+The performance of our Dex-Tactile retargeting method is further validated in real world. We conduct replay
+experiments on UR5 equipped with the Paxini DexH13 dex-hand. For each of the retargeted demonstration,
+UR5 end-effector is driven according to the retargeted trajectory and dex-hand is driven according to the
+retargeted joint angles. The object is placed at the same position when human demonstration data collected,
+ensuring consistent starting conditions.
+We perform 10 independent trials per object. A trial is considered successful if the robot completes the
+intended manipulation task, and achieves the desired physical outcome (e.g., lifting, pouring, or pushing). The
+success rates across all objects are summarized in Fig.4 (c). As shown, the robot successfully completes most
+tasks, achieving an average success rate of 84%. Notably, high success rates (90–100) are observed for objects
+with simple geometry and stable contact modes (e.g., coconut water bottle, fabric softener bottle), indicating
+that our retargeting method effectively preserves grasp stability and motion feasibility. For more complex
+objects such as the plastic cup and camera, the success rate remains above 80, demonstrating robustness
+under geometric variability. These results confirm that our retargeted trajectories are not only geometrically
+plausible in simulation but also physically executable on real hardware. More importantly, these experiments
+validate that incorporating tactile feedback into the retargeting process enhances interaction fidelity, enabling
+reliable execution of dexterous manipulation tasks in the real world.
+To comprehensively evaluate the efficacy of our Real-Sim-Real data pipeline for robot skill learning, we
+conduct a comparative study by training Vision-Language-Action (VLA) policies using two distinct sources
+of demonstration data: (1) synthetic data generated through our proposed pipeline (referred to as Real-
+Sim-Real data), and (2) real-world teleoperation demonstrations collected via direct human control of the
+robot (referred to as Tele. data). To ensure a rigorously fair comparison and isolate the impact of the
+data source, both datasets are strictly balanced to contain an equal number of demonstrations across three
+representative manipulation tasks: pick place, pushing a cube, and pouring water from a bottle. These tasks
+were specifically selected to evaluate the policy’s robustness across varying degrees of contact dynamics and
+precision requirements.
+We choose Pi0.5 (Intelligence et al. (2025)) and DP (Chi et al. (2024a)) as the VLA architecture for evaluation.
+All policies are trained using the same hyperparameters across different types of data mentioned above. During
+deployment, each policy is evaluated on 10 randomly sampled initial object positions within the robot’s
+workspace. A trial is considered successful if the robot completes the task without human intervention and
+achieves the desired physical outcome, i.e., the target object is placed in the goal region, the cube is pushed
+to the designated location, and the bottle is tilted by nearly 90 degrees.
+The success rates are summarized in Tab.1. While policies trained on teleoperation data achieve 100% success
+rate over these tasks, those trained on our Real-Sim-Real data achieve 80% success rate. There only exhibits
+20% drop in success rate. These findings suggest that our pipeline can serve as a scalable and cost-effective
+alternative to teleoperation for generating high-quality training data, particularly when teleoperation is
+impractical or costly.
+
+
+Table 2 Efficiency of different data collection methods.
+pick and place
+open box
+push cubiod
+bagging fruits
+table bussing
+fold clothes
+Teleoperation
+∼1h30min
+∼2h
+∼2h
+∼10h
+∼12h
+∼16h
+Human
+∼35min
+∼30min
+∼30min
+∼2h20min
+∼2h30min
+∼3h
+Efficiency rate
+2.57
+4.00
+4.00
+4.28
+4.80
+5.33
+4.3
+Data Collection Efficiency
+A critical advantage of our human demonstration pipeline is its superior data collection efficiency compared
+to direct robot teleoperation, particularly for complex dexterous tasks. To quantify this, we collected 100
+successful demonstration sequences across 6 tasks of varying difficulty using both methods. All trials were
+conducted by trained operators, where a demonstration is defined as successful if the task is completed without
+object drops or resets.
+As summarized in Table 2, human demonstration consistently outperforms teleoperation across all tasks. For
+the basic pick-and-place task, teleoperation requires 2.57× the time relative to human collection. This gap
+widens significantly as task complexity increases. Notably, in the multi-stage table bussing and folding clothes
+tasks, our method collects the same amount of valid data in approximately one-fifth the time required by
+teleoperation (up to 5.33× speedup), as these tasks demand precise bimanual coordination and delicate force
+control.
+5
+Conclusion and Future Work
+We present a scalable human demonstration data collection framework that captures synchronized visual,
+kinematic, and tactile signals using self-developed gloves under calibrated multi-view monitoring environment.
+Based on the data collection framework, we develop a Real-Sim-Real data processing pipeline that retargets
+human demonstrations to robot embodiments with tactile-aware optimization and renders photorealistic
+training data via metrically aligned 3D Gaussian Splatting..
+We believe our pipeline enables the generation of semantically rich, cross-embodiment robot datasets. Experi-
+ments show that policies trained on our Real-Sim-Real data achieve high success rate in real-world dexterous
+tasks. We will release our data processing toolkit1 to support community research.
+References
+Shikhar Bahl, Abhinav Gupta, and Deepak Pathak. Human-to-robot imitation in the wild, 2022. https://arxiv.org/
+abs/2207.09450.
+Homanga Bharadhwaj, Abhinav Gupta, Vikash Kumar, and Shubham Tulsiani. Towards generalizable zero-shot
+manipulation via translating human interaction plans. In 2024 IEEE International Conference on Robotics and
+Automation (ICRA), pages 6904–6911. IEEE, 2024.
+Kevin Black, Noah Brown, Danny Driess, Adnan Esmail, Michael Equi, Chelsea Finn, Niccolo Fusai, Lachy Groom,
+Karol Hausman, Brian Ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Sergey Levine, Adrian Li-Bell, Mohith
+Mothukuri, Suraj Nair, Karl Pertsch, Lucy Xiaoyang Shi, James Tanner, Quan Vuong, Anna Walling, Haohuan
+Wang, and Ury Zhilinsky. π0: A vision-language-action flow model for general robot control. corr, 2024. https:
+//arxiv.org/abs/2410.24164.
+Qingwen Bu, Jisong Cai, Li Chen, Xiuqi Cui, Yan Ding, Siyuan Feng, Shenyuan Gao, Xindong He, Xuan Hu, Xu Huang,
+et al. Agibot world colosseo: A large-scale manipulation platform for scalable and intelligent embodied systems.
+arXiv preprint arXiv:2503.06669, 2025.
+Lawrence Yunliang Chen, Chenfeng Xu, Karthik Dharmarajan, Muhammad Zubair Irshad, Richard Cheng, Kurt
+Keutzer, Masayoshi Tomizuka, Quan Vuong, and Ken Goldberg. Rovi-aug: Robot and viewpoint augmentation for
+cross-embodiment robot learning, 2024. https://arxiv.org/abs/2409.03403.
+1https://github.com/px-DataCollection/px_omnisharing_dataprocess_kit
+
+
+Zhengxue Cheng, Yiqian Zhang, Wenkang Zhang, Haoyu Li, Keyu Wang, Li Song, and Hengdi Zhang. Omnivtla: Vision-
+tactile-language-action model with semantic-aligned tactile sensing, 2025. https://arxiv.org/abs/2508.08706.
+Cheng Chi, Zhenjia Xu, Siyuan Feng, Eric Cousineau, Yilun Du, Benjamin Burchfiel, Russ Tedrake, and Shuran Song.
+Diffusion policy: Visuomotor policy learning via action diffusion, 2024a. https://arxiv.org/abs/2303.04137.
+Cheng Chi, Zhenjia Xu, Chuer Pan, Eric Cousineau, Benjamin Burchfiel, Siyuan Feng, Russ Tedrake, and Shuran
+Song. Universal manipulation interface: In-the-wild robot teaching without in-the-wild robots, 2024b. https:
+//arxiv.org/abs/2402.10329.
+Embodiment Collaboration. Open x-embodiment: Robotic learning datasets and rt-x models, 2025. https://arxiv.
+org/abs/2310.08864.
+Jiafei Duan, Yi Ru Wang, Mohit Shridhar, Dieter Fox, and Ranjay Krishna. Ar2-d2:training a robot without a robot,
+2023. https://arxiv.org/abs/2306.13818.
+Jensen Gao, Annie Xie, Ted Xiao, Chelsea Finn, and Dorsa Sadigh. Efficient data collection for robotic manipulation
+via compositional generalization, 2024. https://arxiv.org/abs/2403.05110.
+Xiaoshen Han, Minghuan Liu, Yilun Chen, Junqiu Yu, Xiaoyang Lyu, Yang Tian, Bolun Wang, Weinan Zhang, and
+Jiangmiao Pang. Re3sim: Generating high-fidelity simulation data via 3d-photorealistic real-to-sim for robotic
+manipulation, 2025. https://arxiv.org/abs/2502.08645.
+Nick Heppert, Max Argus, Tim Welschehold, Thomas Brox, and Abhinav Valada. Ditto: Demonstration imitation by
+trajectory transformation. In 2024 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS),
+pages 7565–7572. IEEE, 2024.
+Cheng-Chun Hsu, Bowen Wen, Jie Xu, Yashraj Narang, Xiaolong Wang, Yuke Zhu, Joydeep Biswas, and Stan Birchfield.
+Spot: Se (3) pose trajectory diffusion for object-centric manipulation. In 2025 IEEE International Conference on
+Robotics and Automation (ICRA), pages 4853–4860. IEEE, 2025.
+Physical Intelligence, Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Adnan Esmail,
+Michael Equi, Chelsea Finn, Niccolo Fusai, Manuel Y. Galliker, Dibya Ghosh, Lachy Groom, Karol Hausman,
+Brian Ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Devin LeBlanc, Sergey Levine, Adrian Li-Bell, Mohith
+Mothukuri, Suraj Nair, Karl Pertsch, Allen Z. Ren, Lucy Xiaoyang Shi, Laura Smith, Jost Tobias Springenberg, Kyle
+Stachowicz, James Tanner, Quan Vuong, Homer Walke, Anna Walling, Haohuan Wang, Lili Yu, and Ury Zhilinsky.
+π0.5: a vision-language-action model with open-world generalization, 2025. https://arxiv.org/abs/2504.16054.
+Vidhi Jain, Maria Attarian, Nikhil J Joshi, Ayzaan Wahid, Danny Driess, Quan Vuong, Pannag R Sanketi, Pierre
+Sermanet, Stefan Welker, Christine Chan, Igor Gilitschenski, Yonatan Bisk, and Debidatta Dwibedi. Vid2robot:
+End-to-end video-conditioned policy learning with cross-attention transformers, 2024. https://arxiv.org/abs/
+2403.12943.
+Eric Jang, Alex Irpan, Mohi Khansari, Daniel Kappler, Frederik Ebert, Corey Lynch, Sergey Levine, and Chelsea
+Finn. Bc-z: Zero-shot task generalization with robotic imitation learning. In Conference on Robot Learning, pages
+991–1002. PMLR, 2022.
+Simar Kareer, Dhruv Patel, Ryan Punamiya, Pranay Mathur, Shuo Cheng, Chen Wang, Judy Hoffman, and Danfei
+Xu. Egomimic: Scaling imitation learning via egocentric video. In 2025 IEEE International Conference on Robotics
+and Automation (ICRA), pages 13226–13233. IEEE, 2025.
+Bernhard Kerbl, Georgios Kopanas, Thomas Leimkühler, and George Drettakis. 3d gaussian splatting for real-time
+radiance field rendering. ACM Transactions on Graphics, 42(4), July 2023. https://repo-sam.inria.fr/fungraph/
+3d-gaussian-splatting/.
+Alexander Khazatsky, Karl Pertsch, Suraj Nair, Ashwin Balakrishna, Sudeep Dasari, Siddharth Karamcheti, Soroush
+Nasiriany, Mohan Kumar Srirama, Lawrence Yunliang Chen, Kirsty Ellis, et al. Droid: A large-scale in-the-wild
+robot manipulation dataset. arXiv preprint arXiv:2403.12945, 2024.
+Marion Lepert, Ria Doshi, and Jeannette Bohg. Shadow: Leveraging segmentation masks for cross-embodiment policy
+transfer, 2025. https://arxiv.org/abs/2503.00774.
+Ajay Mandlekar, Danfei Xu, Josiah Wong, Soroush Nasiriany, Chen Wang, Rohun Kulkarni, Li Fei-Fei, Silvio Savarese,
+Yuke Zhu, and Roberto Martín-Martín. What matters in learning from offline human demonstrations for robot
+manipulation, 2021. https://arxiv.org/abs/2108.03298.
+
+
+Ajay Mandlekar, Soroush Nasiriany, Bowen Wen, Iretiayo Akinola, Yashraj Narang, Linxi Fan, Yuke Zhu, and
+Dieter Fox. Mimicgen: A data generation system for scalable robot learning using human demonstrations, 2023.
+https://arxiv.org/abs/2310.17596.
+Yuzhe Qin, Wei Yang, Binghao Huang, Karl Van Wyk, Hao Su, Xiaolong Wang, Yu-Wei Chao, and Dieter Fox.
+Anyteleop: A general vision-based dexterous robot arm-hand teleoperation system. In Robotics: Science and Systems,
+2023.
+Nur Muhammad Mahi Shafiullah, Anant Rai, Haritheja Etukuru, Yiqian Liu, Ishan Misra, Soumith Chintala, and
+Lerrel Pinto. On bringing robots home, 2023. https://arxiv.org/abs/2311.16098.
+ALOHA 2 Team, Jorge Aldaco, Travis Armstrong, Robert Baruch, Jeff Bingham, Sanky Chan, Kenneth Draper,
+Debidatta Dwibedi, Chelsea Finn, Pete Florence, Spencer Goodrich, Wayne Gramlich, Torr Hage, Alexander Herzog,
+Jonathan Hoech, Thinh Nguyen, Ian Storz, Baruch Tabanpour, Leila Takayama, Jonathan Tompson, Ayzaan Wahid,
+Ted Wahrburg, Sichun Xu, Sergey Yaroshenko, Kevin Zakka, and Tony Z. Zhao. Aloha 2: An enhanced low-cost
+hardware for bimanual teleoperation, 2024. https://arxiv.org/abs/2405.02292.
+Chen Wang, Linxi Fan, Jiankai Sun, Ruohan Zhang, Li Fei-Fei, Danfei Xu, Yuke Zhu, and Anima Anandkumar.
+Mimicplay: Long-horizon imitation learning by watching human play, 2023. https://arxiv.org/abs/2302.12422.
+Bowen Wen, Wei Yang, Jan Kautz, and Stan Birchfield. Foundationpose: Unified 6d pose estimation and tracking of
+novel objects, 2024. https://arxiv.org/abs/2312.08344.
+Jimmy Wu, William Chong, Robert Holmberg, Aaditya Prasad, Yihuai Gao, Oussama Khatib, Shuran Song, Szymon
+Rusinkiewicz, and Jeannette Bohg. Tidybot++: An open-source holonomic mobile manipulator for robot learning.
+arXiv preprint arXiv:2412.10447, 2024a.
+Philipp Wu, Yide Shentu, Zhongke Yi, Xingyu Lin, and Pieter Abbeel. Gello: A general, low-cost, and intuitive
+teleoperation framework for robot manipulators. In 2024 IEEE/RSJ International Conference on Intelligent Robots
+and Systems (IROS), pages 12156–12163. IEEE, 2024b.
+Mengda Xu, Zhenjia Xu, Cheng Chi, Manuela Veloso, and Shuran Song. Xskill: Cross embodiment skill discovery. In
+Conference on robot learning, pages 3536–3555. PMLR, 2023.
+Tony Z. Zhao, Vikash Kumar, Sergey Levine, and Chelsea Finn. Learning fine-grained bimanual manipulation with
+low-cost hardware, 2023. https://arxiv.org/abs/2304.13705.
+Yifeng Zhu, Arisrei Lim, Peter Stone, and Yuke Zhu. Vision-based manipulation from single human video with
+open-world object graphs, 2025. https://arxiv.org/abs/2405.20321.
+
+
+6
+Supplementary Materials
+6.1
+Data Augmentation
+To further enhance the diversity and robustness of the training dataset, we also incorporate data augmentation
+functionalities. This technique not only simulates a wider range of operational scenarios but also effectively
+reduces the risk of model overfitting.
+(1) Background Swap. By capturing and reconstructing diverse desktop manipulation scenes, we have compiled
+a collection of background assets for utilization. Therefore, the generated data can be duplicated under
+various background settings, making the learned robotic behaviors more versatile and independent of specific
+background conditions.
+(2) Object Material Swap. In addition to the original texture of the objects, we have also generated many
+other textures using open-source 3D generation toolkit. Similarly, the manipulated objects can be rendered
+under different textures. Such variations are also crucial for training robots to recognize and adapt to objects
+of different materials.
+To better illustrate this process, we provide an example figure (Fig. 5), demonstrating the changes of
+background and object materials. In this figure, the images on the top row displays the swap of static
+background, the images on the swap of object material. Through this approach, we can significantly enrich
+the content of the training dataset, enhancing the adaptability and practicality of the model.
+Figure 5 Data augmentation examples showing background replacement and object material changes. Top row shows
+the original scene, middle row demonstrates background change, and bottom row illustrates object material variation.
+6.2
+Model Deployment Results
+We present the deployment results of Pi0.5 over the three different manipulation tasks mentioned in Experiments
+Section. As shown in Fig.7, Fig.8 and Fig. 9, each figure is organized into six rows. The first two rows show
+the "painted" main images and wrist images obtained from our Real-Sim-Real pipeline. The third and fourth
+rows display the main images and wrist images obtained during the deployment of Pi0.5, which trained on
+teleoperation data. The fifth and sixth rows display the main images and wrist images obtained during the
+deployment of Pi0.5, which trained on Real-Sim-Real data.
+Furthermore, we visualize and analyze the deployment action trajectories of models trained on human
+demonstrations versus those trained on teleoperation data. As shown in Fig.6, models trained on our Real-
+Sim-Real data exhibit smoother and more stable execution during deployment, whereas those trained on
+teleoperation data display noticeable jitter. We attribute this discrepancy to fundamental limitations in the
+teleoperation data acquisition pipeline: the system must simultaneously track fine-grained robot states and
+relay human intent through intermediate controllers (e.g., joysticks or motion capture suits), which inherently
+
+
+Figure 6 Deployment action curves of Pi0.5 training on different data. The black curve shows the deployment action
+curve using our Real-Sim-Real data as training data. The blue curve shows the deployment action curve using
+teleoperation data as training data. Note that since the sources of teleoperation and human-collected data differ in the
+physical enviroment, so the initial hand positions were not strictly constrained as the same position. However, the
+trajectories demonstrate that compared to teleoperation, the RoboPaint trajectory aligns more closely with human
+intuitive operation and reduces stiff movements.
+introduces a trade-off between pose estimation accuracy and trajectory smoothness. In practice, small tracking
+errors, sensor noise, or control latency accumulate over time, resulting in non-smooth action sequences that
+the policy learns as part of the demonstration distribution. In contrast, our human demonstration approach
+captures natural, continuous manipulation motions without intermediary actuation artifacts, yielding cleaner
+training signals that promote temporally coherent policy outputs.
+
+
+Figure 7 Deployment results for Task 1 (Pick and Place). The top two rows show the "painted" images from our
+Real-Sim-Real pipeline. Rows 3 and 4 show the deployment results using teleoperated data, while rows 5 and 6 show
+the deployment results using Real-Sim-Real data.
+
+
+Figure 8 Deployment results for Task 2 (Push Cuboid). The top two rows show the "painted" images from our
+Real-Sim-Real pipeline. Rows 3 and 4 show the deployment results using teleoperated data, while rows 5 and 6 show
+the deployment results using Real-Sim-Real data. Note that the "painted" wrist images exhibit some artifacts. This is
+because the wrist camera is too close to the 3DGS point cloud, causing the relevant 3D points to be culled by the
+renderer. We will optimize the 3DGS reconstruction algorithm to improve the quality of the 3DGS reconstruction.
+
+
+Figure 9 Deployment results for Task 3 (Pour). The top two rows show the "painted" images from our Real-Sim-Real
+pipeline. Rows 3 and 4 show the deployment results using teleoperation data, while rows 5 and 6 show the deployment
+results using Real-Sim-Real data.

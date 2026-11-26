@@ -1,0 +1,2475 @@
+JoyAI-Sim: A Simulation-Enabled Interconversion
+Toolchain for the Embodied Data Pyramid
+Peidong Liu, Yongce Liu, Songyan Guo, Fuyuan Ma, Zhihao Yuan, Ao Li, Zengjue Chen, Wenhao Li,
+Tianle Zhang, Mingyang Li, Jiale Zhang, Junzhe Xiong, Zhiyuan Xiang, Dafeng Chi, Yuzheng Zhuang,
+Liyi Luo, Wei Tan, Dongjiang Li, Nan Jiang, Yihang Li, Qingrong He, Jiaming Liang, Chen Cai,
+Mingxi Luo, Hui Zhang, Peng Hao, Song Wang, Ning Qiao, Yince Gao, Lei Kang, Junwu Xiong,
+Ruodai Li, Jiawei Li †, Hui Shen, Yicheng Gong, Nan Duan, Liang Lin †
+Joy Future Academy, JD Group
+JD Technology, JD Group
+Abstract
+Generalist robot policies require trustworthy evaluation and robot-centered training data, but both
+are difficult to scale with physical robots alone. Real-robot trials and demonstrations remain the
+most faithful source of deployment signals, yet they are often slow, costly, and hard to reproduce.
+We present JoyAI-Sim, a simulation-enabled interconversion toolchain for human-robot aligned
+model evaluation and data generation, denoted as Robot ⇌Simulation ⇌Human. On the one
+hand, the Robot →Simulation →Human pathway supports human-robot aligned model evaluation
+by reconstructing real-robot tabletop organization tasks as calibrated digital twins for scalable
+evaluation, while using human embodied feedback to inspect and refine the naturalness of simulated
+motions. On the other hand, the Human →Simulation →Robot pathway supports human-robot
+aligned data generation: it lifts egocentric human demonstrations into simulation, checks them
+under robot physical constraints, and converts them into robot-centered trajectories, annotations,
+and visual observations. Together, these pathways use the simulator as both a scalable evaluation
+layer and a physical consistency filter for robot data generation. We further package the core
+reconstruction, simulation, rendering, and realism-augmentation modules as cloud services on JD
+Cloud, turning the system into a reusable and scalable infrastructure for robot data generation
+and model evaluation.
+Project Page: https://joyai-sim.github.io/
+1
+Introduction
+Generalist robot policies are increasingly expected to operate reliably in complex manipulation settings [7,
+20, 52]. Progress toward this goal depends on two core resources: trustworthy evaluation and robot-centered
+training data. Real-robot trials and demonstrations remain the most faithful source for both, because they
+expose the full deployment stack. However, relying primarily on physical robots creates a severe scaling
+problem. Trials are slow and hard to reproduce; demonstrations require specialized hardware and repeated
+†Corresponding authors: Jiawei Li <li-jw15@tsinghua.org.cn>, Liang Lin <linliang@ieee.org>.
+arXiv:2606.16776v3  [cs.RO]  15 Jul 2026
+
+
+Robot    Simulation
+Human
+Human 
+Simulation    Robot
+Human Video
+Pose Extraction 
+Simulation Video 
+Domain Randomization 
+Robot Video
+Digital Twin Evaluation
+Synthetic Data 
+Generation 
+Robot-Centered Data 
+Generation
+50000+ Objects
+50+ Generalization 
+Axes
+300+ Categories  
+Simulation Data
+Robot Data
+Human Data
+Human-Robot Aligned 
+Model Evaluation
+Human-Robot Aligned 
+Data Generation
+Real World
+Digital Twin
+Scene
+Interaction
+Object
+…
+Simulation
+Teleop
+FSM
+IKFlow
+RL
+Synthetic Data 
+Generation
+Consistency  Calibration
+Human Data
+JoyAI-Sim 
+Figure 1 Overview of JoyAI-Sim. JoyAI-Sim uses the simulator as the central simulation hub to connect robot and
+human data. It builds two complementary pathways: Robot →Simulation →Human, which anchors real-robot
+tasks in digital twins for human-robot aligned model evaluation, and Human →Simulation →Robot, which serves as
+a human-robot aligned data generation pipeline that transforms human demonstrations into robot-centered trajectories
+and robot-view observations through simulation.
+scene resets; both require safety monitoring to avoid hardware damage and unsafe interactions. As a result,
+simulation and human demonstrations are natural alternatives for scaling evaluation and data collection, but
+using them effectively requires bridging a gap between scalability and deployment faithfulness [19, 35, 45].
+This scaling gap creates two complementary bottlenecks. The first is an evaluation bottleneck. Simulation
+offers scalable execution, controllable reset, privileged state, and parallel rollouts, but it cannot be treated as
+a black-box substitute for physical deployment [8, 16, 33]. Fragile initialization, inaccurate assets or physics,
+and success checkers that do not match task semantics can change measured success rates independently
+of policy quality. A practical evaluation pipeline should therefore start from real-world tasks and success
+criteria, reconstruct them as calibrated digital twins, and use simulation as a scalable screening layer before
+final physical validation. The second is a data bottleneck. Human egocentric videos are abundant and
+diverse, and they cover a large range of everyday manipulation behaviors, but they are not directly executable
+by robots because human hands and robot end-effectors obey different kinematic, contact, and control
+constraints [12, 13, 25, 37]. Simulation can serve as the missing middle layer: human motion and task scenes
+can be reconstructed, checked under robot physical constraints, and converted into robot-centered trajectories
+and observations. In this role, simulation is not merely an evaluation environment, but also a physical
+consistency filter and data amplifier. We refer to this hierarchy as the embodied data pyramid: robot data
+provides the most deployment-faithful but scarce supervision, simulation data provides scalable and physically
+inspectable intermediate representations, and human data provides abundant but embodiment-mismatched
+observations, demonstrations, and task-level priors.
+We present JoyAI-Sim, a simulation-enabled interconversion toolchain that uses the simulator to align robot
+data and human data, denoted as Robot ⇌Simulation ⇌Human. Figure 1 summarizes the simulation-
+centered design. The first pathway, Robot →Simulation →Human, supports human-robot aligned
+model evaluation. Real-robot tasks define the deployment target, calibrated digital twins provide scalable
+2
+
+
+simulation evaluation, and human embodied feedback is used to inspect the naturalness of simulated motions.
+The second pathway, Human →Simulation →Robot, supports human-robot aligned data generation.
+Egocentric human demonstrations are lifted into simulation, filtered by physical feasibility, and converted into
+robot-centered trajectories and robot-view observations. Together, the two pathways place simulation at the
+center of the embodied data pyramid, connecting scarce but deployment-faithful robot data with abundant
+but embodiment-agnostic human data.
+This formulation is broader than the commonly studied real-to-sim-to-real paradigm, which primarily closes a
+two-level loop between physical robots and simulation [9, 11, 36, 44, 47]. At the level of data flow, real-to-sim-
+to-real mainly covers the Robot ⇌Simulation loop: real-robot scenes or demonstrations are reconstructed
+in simulation, used for evaluation or data generation, and transferred back to the robot. JoyAI-Sim instead
+extends this loop into a three-level Robot ⇌Simulation ⇌Human framework. Compared with the two-modality
+Robot ⇌Simulation setting, this formulation explicitly introduces human data as an additional source of
+embodied observations, demonstrations, and feedback. This better matches the current embodied-data
+pyramid, where robot data is deployment-faithful but scarce, simulation data is scalable and physically
+inspectable, and human data is abundant but not directly robot-executable.
+In the Robot →Simulation →Human pathway, we use the simulator to support human-robot aligned model
+evaluation by turning real-robot tasks into scalable simulation evaluations and human-inspectable trajectories.
+We begin from standardized real-robot household tidy-up tasks, which provide the physical reference for scene
+layout, object categories, reset conditions, language-conditioned task semantics, and success criteria. We then
+reconstruct the same scenarios inside the simulator, which is built on NVIDIA Isaac Sim, as calibrated digital
+twins, enabling candidate policies to be evaluated at scale before costly real-robot trials. However, physically
+executable trajectories are not always natural or useful for policy learning. To assess trajectory quality,
+we project simulated robot trajectories into human-hand space for embodied inspection, enabling human
+feedback for filtering and improving synthesized data. This projection further produces aligned human-robot
+demonstrations as a by-product: each simulated episode can be exported as both robot-centered trajectories
+and corresponding human-form demonstrations. Such aligned human-robot data can support policy-training
+settings that benefit from paired human- and robot-form demonstrations [54].
+The Human →Simulation →Robot pathway targets human-robot aligned data generation. It uses the
+simulator to turn abundant human demonstrations into physically feasible robot-centered training data.
+Instead of directly mapping human hand motions to a robot embodiment, JoyAI-Sim first recovers human
+motion and reconstructs the surrounding task scene into a sim-ready representation. The simulator then
+retargets the motion under robot kinematic limits, collision constraints, contact feasibility, and task geometry.
+Validated rollouts are rendered from robot viewpoints and can be augmented through domain randomization
+and reality augmentation [2, 38, 43]. This pathway transforms low-cost human egocentric videos into a scalable
+and reusable source of robot-centered trajectories, annotations, and visual observations while preserving
+physically meaningful structure.
+We package the conversion, simulation, rendering, and realism-augmentation modules as reusable services on
+JD Cloud for robot data production and evaluation. JoyAI-Sim further integrates with NVIDIA Isaac Lab
+Arena for unified and scalable benchmark construction and policy evaluation.
+Our contributions are summarized as follows:
+1. A Robot →Simulation →Human pathway for human-robot aligned model evaluation. JoyAI-Sim
+starts from real-robot long-horizon household tasks and reconstructs them as calibrated digital twins for
+scalable evaluation. By exporting each simulated episode into both robot-centered and human-form
+representations, JoyAI-Sim supports embodied trajectory inspection, while human embodied feedback
+provides naturalness criteria for inspecting and filtering generated trajectories.
+2. A Human →Simulation →Robot pathway for human-robot aligned data generation. JoyAI-Sim
+converts egocentric human demonstrations into sim-ready motion and scene representations, checks them
+in the simulator under robot physical constraints, and exports executable robot-centered trajectories
+and robot-view observations. This pathway uses the simulator as a physical consistency layer between
+abundant human videos and scarce robot training data, enabling large-scale human demonstrations to
+3
+
+
+be transformed into robot-centered training data.
+3. Scalable simulation infrastructure. We deploy JoyAI-Sim on JD Cloud and integrate it with NVIDIA
+Isaac Lab Arena [34] for scalable data generation, policy evaluation, and one-to-N environment expansion.
+2
+Related Work
+Robotic Manipulation Benchmarks. Real-robot benchmarks provide the most direct evidence of deployability,
+because physical trials expose sensing noise, control latency, contact uncertainty, hardware constraints, and
+safety requirements. Large-scale systems and datasets such as RT-1 [6], RT-2 [7], Open X-Embodiment [35],
+and DROID [19] have made real-world generalization a central evaluation target. Recent benchmarks such as
+RoboArena [5], RoboChallenge [50], and ManipArena [42] further standardize physical evaluation through
+shared platforms, fixed protocols, or distributed evaluators. However, real-robot evaluation is expensive, low-
+throughput, and sensitive to reset conditions, illumination, object states, and hardware variation. Simulation
+benchmarks such as RLBench [16], LIBERO [27], RoboCasa [33], RoboTwin [32], and RoboTwin 2.0 [8]
+provide scalable and reproducible evaluation, but their scenes are often manually designed and only loosely
+tied to real deployment instances. JoyAI-Sim follows the complementary route introduced in Sec. 1: real
+robots define the task semantics and success criteria, while a real-world-aligned simulation layer reproduces
+the assets, robot embodiment, interaction loop, and task predicates for controlled evaluation.
+Robot →Simulation →Human. Digital-twin construction is the core technical form of Robot →Simulation:
+it turns a physical robot scene into a controllable simulator that preserves the task, the objects, and the
+robot interaction conditions. General-purpose simulators such as Isaac Gym [29], SAPIEN [48], Habitat [39],
+AI2-THOR [21], and iGibson [40] provide the physics and rendering substrate. On top of these systems, scene
+reconstruction methods build editable digital twins from real deployments: RialTo [44] scans a workspace
+into a policy-training twin, Robo-GS [28] combines Gaussian Splatting and mesh assets for articulated
+reconstruction, and GSWorld [17] and GaussGym [10] use Gaussian-Splatting-based rendering to reduce visual
+mismatch. These works show that Robot →Simulation can support both scalable policy training and real-
+world policy evaluation, including cases where simulated rankings correlate with physical performance [1, 24].
+Another related direction evaluates simulated robot motions through external critics: CRISP [26] employs
+vision-language models (VLMs) to assess action appropriateness and iteratively refine behaviors through
+a generate–evaluate–replan loop in simulation. However, because VLMs primarily rely on semantic visual
+understanding rather than embodied physical intuition, their assessments may be insufficient to evaluate
+motion naturalness and physical feasibility. To address this gap, JoyAI-Sim introduces a Simulation →
+Human paradigm, where synthesized robot trajectories are transferred into human-executable spaces for direct
+inspection, allowing humans to identify unnatural or impractical behaviors through embodied feedback and
+physical intuition. JoyAI-Sim differs by building household digital twins for two explicit purposes: first, to
+align with real-robot evaluation through scene, asset, embodiment, action, and predicate alignment; second,
+to synthesize policy-training data that can be further inspected through Simulation →Human feedback and
+exported as aligned robot-human trajectories.
+Human →Simulation →Robot. Human →Simulation →Robot methods use human behavior as a scalable
+source of manipulation priors, and introduce simulation to bridge the gap between human demonstrations
+and robot execution. Large-scale egocentric datasets such as Ego4D [12] and EgoLive [25] capture diverse
+everyday hand-object interactions, while hand-recovery methods such as HaMeR [37] estimate task-relevant
+wrist motion, hand pose, and manipulation phases from monocular videos. However, these outputs remain
+human-centered observations rather than robot demonstrations, because human hands and robot end-effectors
+differ in kinematics, contact geometry, compliance, and feasible force profiles.
+Recent work addresses parts of this gap with simulation, view alignment, or task-centric rewards. EgoHu-
+manoid [41] studies view and action alignment from egocentric demonstrations, X-Sim [9] and IKER [36]
+use human videos with object- or keypoint-centric rewards, and DexMan [13] converts human and generated
+videos into dexterous manipulation skills in simulation. JoyAI-Sim follows this line but organizes the full
+pathway under one simulation-centered data-production toolchain: human video parsing, editable simulation
+instantiation, robot feasibility checking, robot-view rendering, and downstream data augmentation.
+4
+
+
+Synthetic Data Generation. Simulation-based data synthesis significantly reduces the cost of collecting robot
+demonstrations and has become a key approach for scaling manipulation datasets [8, 31, 33, 43, 46]. One
+line of work relies on teleoperation systems to collect human demonstrations, with some efforts focusing on
+data collection in high-fidelity simulation environments, enabling low-cost acquisition of robot manipulation
+trajectories [23, 30]. Beyond human demonstrations, expert policies based on finite state machines (FSMs) [15]
+can directly generate trajectories from task structures, providing scalable supervision when demonstrations are
+scarce. Another direction augments a small set of feasible trajectories through generative inverse kinematics;
+for example, IKFlow [4] and related methods [53] generate diverse joint-space solutions for the same end-effector
+pose, thereby increasing trajectory diversity. In addition, reinforcement learning can serve as a data generator,
+where reward-driven policies automatically explore environments and collect both successful and failed
+trajectories for downstream learning [18, 49]. JoyAI-Sim integrates these complementary approaches within
+digital-twin environments, combining teleoperation-based data collection, FSM-based automatic generation,
+IKFlow-based trajectory augmentation, and reinforcement-learning-driven trajectory mining to construct
+large-scale robot simulation datasets.
+3
+Robot →Simulation →Human
+The Robot →Simulation →Human pathway starts from real-robot tasks and uses simulation as the central
+layer for deployment-oriented evaluation and trajectory inspection, with data synthesis serving as an auxiliary
+source of candidate trajectories. Real-robot evaluation provides the most faithful deployment signal, but
+it is slow, low-throughput, and difficult to reproduce under identical object states, illumination, and reset
+conditions. Following the simulation-based manipulation benchmarks such as SIMPLER [24], the Robot →
+Simulation step reconstructs real-robot evaluation scenes as calibrated digital twins, so that each task can be
+converted into a repeatable and perturbable evaluation instance. Within these digital twins, policies can be
+screened under controlled variations, such as robot state, object pose, scene layout, illumination, and so on,
+before final physical validation. To provide a reliable evaluation substrate, the simulation must consistently
+and accurately align not only the visible scene but also the robot embodiment, assets, camera configuration,
+control interface, and task-level success predicates.
+Meanwhile, physically executable robot trajectories are not necessarily natural. A trajectory that succeeds
+in simulation may still contain awkward approach directions, abrupt phase transitions, or locally feasible
+but globally suboptimal strategies. This motivates the Simulation →Human step, where simulated robot
+trajectories are projected into human-hand space for embodied inspection and data alignment. Related efforts
+such as EgoInteract [22] show that egocentric human-hand interactions can be organized in a controllable
+simulator. In our setting, this projection preserves the structured interaction process behind the video,
+including camera motion, hand pose, object state, contact timing, occlusion, and task outcome. It therefore
+allows humans to inspect whether a simulated trajectory is natural from an embodied perspective, while also
+creating one-to-one aligned robot-human data from the same simulated episode. The π∗
+0.6 framework [14]
+further highlights the value of failed executions and corrective interventions, which provide supervision for
+the error states that a policy actually visits during deployment. Accordingly, robot failures reconstructed in
+simulation can be converted into human-perspective recovery examples, including failed attempts, corrective
+motions, recovery behavior, and boundary contact cases.
+Together, Robot →Simulation constructs a controllable digital-twin task space, while Simulation →Human
+provides embodied naturalness criteria for inspecting, filtering, and aligning simulation-generated trajectories.
+Compared with direct Robot →Human conversion, this intermediate simulation layer avoids reducing the
+problem to appearance transfer and instead decomposes limited real-robot data into reusable, expandable,
+and cross-embodiment-aligned resources. Figure 2 summarizes this two-stage toolchain.
+3.1
+Robot →Simulation
+3.1.1
+Real-robot Evaluation
+Real-robot evaluation is the most direct way to measure whether a policy can be deployed in the physical world.
+It exposes sensing noise, calibration error, contact uncertainty, safety behavior, and long-horizon recovery
+5
+
+
+Robot Video
+Simulation Video
+Human Video
+Domain Randomization
+Lighting
+Material
+Action Generalization
+View
+Trajectory
+Scene Alignment
+Robot Video
+Human Video
+Domain Randomization
+Action Generalization
+Figure 2 Robot →Simulation →Human Toolchain. Stage I: Robot →Simulation. Real-robot household
+tasks are reconstructed as calibrated digital twins by aligning scenes, assets, robot embodiment, cameras, actions,
+and task predicates, yielding controllable replicas for scalable evaluation and data synthesis. Stage II: Simulation
+→Human. Generated robot trajectories are projected into human-hand space, where embodied inspection filters
+unnatural motions and creates one-to-one aligned robot-human trajectory pairs.
+under real household clutter. We therefore build our real-robot benchmark as the physical reference for task
+semantics, object-to-target mappings, scene layouts, success criteria, and final deployment-oriented validation.
+The benchmark focuses on long-horizon household tidy-up tasks that require category-level grounding, precise
+placement, sequential execution, and bimanual manipulation.
+Robotic Embodiment Platform. The real-world testbed is based on a bimanual humanoid robot platform
+equipped with two 7-DoF arms, parallel-jaw grippers, a head-mounted RGB-D camera, and two wrist cameras.
+During each episode, proprioceptive states, end-effector poses, gripper widths, multi-view visual observations,
+executed actions, timestamps, and task metadata are synchronously logged at 30 Hz. The observation and
+action interface is kept fixed across all evaluated policies, ensuring that performance differences reflect policy
+behavior rather than variations in the evaluation setup.
+Task Suite. Our benchmark contains two long-horizon, language-conditioned household tidy-up scenarios.
+Each scenario is defined by a physical scene, manipulated objects, target storage regions, and object-to-target
+assignments that are fixed for each episode.
+• Study-Room Tidy-up. The robot clears a study desk by sorting stationery, books, small daily-use items,
+and trash into their corresponding storage regions. This task stresses category-level sorting, object-scale
+variation, target-region grounding, and long-horizon sequential execution.
+• Living-Room Tidy-up. The robot tidies a cluttered coffee table by sorting tissues, toys, remote-control
+items, drinks, snacks, cups, and trash into their corresponding containers or support regions. This task
+stresses dense tabletop clutter, heterogeneous target containers, visually diverse object categories, and
+fine-grained language grounding.
+Evaluation Protocol and Metrics. For each task, policy, and evaluation condition, trials are initialized
+from a predefined reset list, so that the same initial configurations can be reused across policies. Object
+poses are randomized within the robot’s reachable workspace and the camera field of view, while target
+containers, shelves, storage boxes, and bins are either fixed or sampled from predefined layouts depending
+6
+
+
+on the evaluation split. The policy then executes autonomously without human correction. An episode
+terminates when all required sub-tasks are completed, the maximum horizon Tmax seconds or Hmax control
+steps is reached, or a safety termination is triggered.
+A full task is successful only if all required objects are placed into their correct target regions within the
+episode horizon, and no safety termination occurs. We also report sub-task completion rate, grasp success
+rate, and placement accuracy. Sub-task completion measures the fraction of required atomic assignments
+completed in an episode. Grasp success measures whether the robot lifts and stabilizes the intended object
+after a grasp attempt. Placement accuracy measures whether the final object state lies inside the assigned
+target region or compartment under the task-specific tolerance ϵ.
+Generalization Axes. Instead of treating robustness as a single aggregate score, the benchmark evaluates
+controlled generalization dimensions while keeping task semantics and success criteria fixed. Representative
+visual generalization conditions are illustrated in Appendix A using head-camera observations collected from
+the real robot. Each condition changes one non-semantic factor while preserving the task semantics and each
+object’s assigned target configuration in the benchmark.
+3.1.2
+Scene Alignment
+Sim-Ready Data Preparation. We build the simulator asset library through two complementary sources:
+collecting assets from public datasets, normalizing them into a common Isaac Sim format, and reconstructing
+task-specific assets in 3D when needed. Since some assets were originally authored for Isaac Sim 4.1 and
+4.5, we convert and import them into Isaac Sim 5.1. After import, we check loading, collision geometry, and
+material integrity to avoid corruption introduced by cross-version conversion. After reorganizing the asset
+library for household scenes, we obtain 300+ fine-grained categories comprising 53,661 asset instances, as
+shown in Table 5. Additional asset distribution visualizations are provided in Appendix B.
+Sim-Ready Scene Preparation. Based on this asset library, we construct two household scenes with diverse
+assets for the real-robot evaluation setup: the study room in Figure 3a, and the living room in Figure 3b. For
+each scene, we align the simulator with the real workspace in appearance, geometry, object placement, and
+task-relevant spatial layout. We use 3D Gaussian Splatting and image-to-3D generation to recover high-fidelity
+scene and object assets, and then enrich the manipulated-object set with library assets. The resulting scenes
+preserve the physical structure needed for real-robot evaluation, while also supporting controlled variations over
+object category, object placement, illumination, and texture for large-scale policy-training data generation.
+Real-Simulation Scene Alignment. To make robot observations comparable with simulation observations,
+we construct paired robot and simulation scenes for both tidy-up tasks. As shown in Figure 4, each simulated
+scene preserves the task-relevant containers, object categories, spatial arrangement, and robot state observed
+in the real-robot workspace. This pairing keeps the language goal, object-to-target mappings, and success
+criteria consistent between the real robot and the simulator, while allowing controlled changes in appearance,
+illumination, layout, and robot state for scalable evaluation.
+3.1.3
+Interaction Alignment
+JoyAI-Sim runs digital twins in simulation, where interaction alignment is implemented through two coupled
+tracks: embodiment alignment and action alignment. Embodiment alignment ensures that the simulated robot
+platform matches the physical robot in kinematics, initial state, sensing geometry, and actuator dynamics.
+Action alignment allows the real robot and digital twin to share the same control schema, trajectory record-
+and-replay stream, and episode lifecycle protocol. Together, these two tracks allow the digital twin to serve as
+a simulation-first measurement tool, rather than merely a visually similar replica. Table 1 summarizes the
+embodiment- and action-level design choices used for this alignment.
+Embodiment Alignment. The simulated robot platform uses SDK-consistent URDF and USD robot models.
+The URDF supports inverse kinematics, teleoperation, and trajectory replay, while the USD articulation
+supports Isaac Sim physics, collision modeling, and camera attachment. The two assets share the same joint
+names, joint ordering, link hierarchy, and end-effector frames as the physical robot SDK, allowing inverse
+7
+
+
+(a) Study Room
+(b) Living Room
+Figure 3 Diverse Assets in the Simulator.
+Real Scene
+Simulation Scene
+(a) Study Room
+Real Scene
+Simulation Scene
+(b) Living Room
+Figure 4 Paired Real-Robot and Simulation Scenes. Each pair preserves task-relevant containers, objects,
+spatial arrangements, and robot states between the real-robot setup and its corresponding simulation scene.
+kinematics, control indices, and end-effector poses to carry the same meaning in real and simulated executions.
+At reset, the robot is restored to an encoder-based ready pose, followed by a short settling phase before
+policy execution, so each episode starts from a stable and comparable state. The head and wrist cameras use
+calibrated camera intrinsics and hand–eye extrinsics, allowing real and simulated logs to share the same visual
+observation format for the VLA pipeline. Actuator behavior is calibrated with subsystem-specific stiffness
+8
+
+
+Table 1 Key Elements of Simulator Interaction Alignment. Interaction alignment combines embodiment-level
+consistency in kinematics, initial state, sensing geometry, and actuator dynamics with action-level consistency in
+control, rollout replay, and episode lifecycle protocol.
+Track
+Element
+Aligned design and evaluation role
+Embodiment
+Kinematics
+SDK-consistent URDF/USD models for shared IK, indices, and end-effector frames
+Initial state
+Encoder-based ready pose with settling for stable, comparable starts
+Sensing
+Calibrated camera and hand–eye geometry for shared visual observations
+Dynamics
+Subsystem stiffness/damping for calibrated reach, compliance, and settling
+Action
+Control
+Unified Data Distribution Service schema for action semantics without remapping
+Rollout
+30 Hz Parquet record/replay for the same command sequence u0∶T
+Protocol
+Prepare/finalize/reset commands for repeatable episode boundaries
+and damping parameters for the arms, torso, head, grippers, and passive finger links, reducing mismatch in
+reaching, contact compliance, and settling behavior.
+Action Alignment. Policies, teleoperators, and replay scripts use a unified Data Distribution Service (DDS)
+message schema on both the simulator and the real robot. Switching between the two only changes the
+DDS endpoint, while preserving the same action semantics without remapping, rescaling, or clipping the
+action space. Teleoperation and policy rollouts are both recorded as timestamped Parquet streams at 30 Hz,
+including proprioceptive states, end-effector poses, gripper widths, and multi-view robot observations. The
+same command sequence u0∶T can then be replayed in the simulator through the shared control interface.
+For batch evaluation, the prepare, finalize, and reset lifecycle commands standardize recorder startup, log
+finalization, scene restoration, and episode boundaries, so policy checkpoints can be compared under repeatable
+evaluation conditions across repeated runs.
+3.1.4
+Simulation Evaluation
+Simulation evaluation operationalizes the preceding alignment steps. The real-robot benchmark explicitly
+defines what should be evaluated: task semantics, object-to-target mappings, reset conditions, episode horizons,
+and success criteria. Scene alignment determines where the evaluation is performed by reconstructing the
+study-room and living-room tasks as digital twins. Interaction alignment determines how the evaluation is
+executed by matching the robot embodiment, sensing layout, control interface, trajectory replay, and episode
+lifecycle between hardware and simulation. With these components aligned, the simulator serves not only as
+a rendering and physics backend, but also as a controlled layer for evaluating deployment-oriented policies
+before physical trials.
+The role of this evaluation layer is complementary to real-robot testing. Real-robot trials remain the final
+measure of deployable performance, because they expose contact uncertainty, sensing artifacts, calibration
+error, and hardware-level safety behavior. However, physical trials are expensive and make it difficult to
+isolate a single cause of failure. We use the aligned digital twins to test whether a policy is sensitive to specific
+non-semantic factors, including robot initialization, object placement, object instance, background appearance,
+illumination, and instruction wording. To isolate each factor, we replay the same task from matched reset
+conditions and vary only one factor at a time while preserving the intended task goal.
+For each task, JoyAI-Sim uses the simulator to generate evaluation episodes by systematically varying
+a predefined set of generalization axes. Robot-state perturbations test whether the policy depends on a
+narrow base pose or end-effector ready pose. Object-layout perturbations reveal spatial reasoning errors,
+collision-prone behavior, and wrong placement under clutter or occlusion. Object-instance perturbations
+evaluate whether grasping and placement remain stable when object geometry or physical properties change.
+Background, surface, and illumination variations diagnose visual overfitting in perception and pose estimation.
+Instruction paraphrases test whether the policy grounds objects, containers, shelf layers, and target regions by
+task semantics rather than by memorized wording. Table 2 summarizes these axes, their controlled variations,
+and the corresponding diagnostic signals.
+9
+
+
+Table 2 Generalization Axes for Simulation-Based Policy Evaluation. JoyAI-Sim generates evaluation
+episodes by varying predefined axes, including robot state, object layout, object instance, background, surface,
+illumination, and instruction phrasing.
+Example
+Axis Categories
+Controlled Variation
+Diagnostic Signal
+Robot State
+Base offset; end-effector ready pose
+Approach and pre-grasp sensitivity
+Object Layout
+Target, distractor, and receptacle
+pose; clutter and occlusion
+Spatial error, collision, or wrong
+placement
+Object Instance
+Shape, size, material, mass, center of
+mass, and deformability
+Grasp mismatch, unstable lift, or
+object drop
+Background /
+Surface
+Texture, color, reflectance, and
+non-task visual distractors
+Pose-estimation drift under visual
+changes
+Illumination
+Brightness, illumination direction,
+shadows, and dim or hard illumination
+Detection, pose, or placement error
+under photometric shift
+Put the black pen in the
+mesh rack. vs. Place the
+black pen into the mesh
+organizer.
+Task Instruction
+Equivalent references to object, slot,
+layer, or region
+Wrong-object or wrong-goal grounding
+The evaluation target is object-centric. For each task-relevant object, the simulator records the final stable
+pose and checks it against the assigned goal region defined by the task. For placement and tidy-up tasks,
+the pose is evaluated in the coordinate frame of the target container, shelf, bin, coaster, or support region.
+This prevents a global-position match from being treated as success when the object must be placed into a
+specific compartment, layer, or container. When a full 6-DoF match is unnecessary, only the relevant pose
+components are checked, such as planar position, support height, container membership, or compartment
+assignment for the target object.
+An episode is counted as successful only when all required objects reach their assigned target states within the
+horizon, and no safety termination is triggered. In addition to the final success or failure result, the evaluator
+records per-object completion, grasp outcome, placement error, collision events, timeout, safety-stop status,
+and success rate under each perturbation axis. These records turn a single task-level score into a failure
+profile: layout-sensitive failures, illumination-sensitive failures, grounding errors, and grasp-instability failures
+can be separated and addressed through targeted data generation, scene randomization, policy refinement, or
+selective real-robot validation.
+This protocol closes the Robot →Simulation part of JoyAI-Sim. The real robot anchors the benchmark in
+deployment-relevant tasks, scene alignment establishes the digital-twin environment, interaction alignment
+preserves the execution interface, and simulation-based evaluation turns the aligned system into a scalable
+measurement instrument. The resulting diagnostic profiles support simulation-first checkpoint screening
+before real-robot deployment, and also provide the basis for the following Simulation →Human stage, where
+simulated trajectories are inspected with human naturalness criteria before being used as training data.
+3.2
+Simulation →Human
+3.2.1
+Synthetic Data Generation
+The Simulation →Human stage starts with candidate robot trajectories generated in simulation, which
+are then projected into human-hand space for embodied inspection and robot-human data alignment. To
+improve their coverage and diversity, we develop four complementary simulation-based data synthesis and
+10
+
+
+augmentation pipelines. First, a virtual teleoperation framework is employed, where an operator uses a
+six-degree-of-freedom input device to remotely control a robot in the simulator and collect demonstration data.
+Second, a finite-state-machine (FSM)-based pipeline enables rule-driven automatic data generation. Third,
+IKFlow is leveraged to efficiently augment existing trajectories in the joint space. Finally, reinforcement
+learning (RL) is used to train general manipulation policies that automatically generate diverse task data.
+As summarized in Table 3, the four approaches exhibit different characteristics in terms of demonstration
+requirements, trajectory acceptance, and wall-clock synthesis speed for a 10-second simulated episode.
+Table 3
+Comparison of Simulator-Based Synthetic Data Generation Methods. Teleoperation, FSM-
+based generation, IKFlow-based augmentation, and RL-based generation are compared in terms of demonstration
+requirements, trajectory acceptance, and synthesis speed for a 10-second simulated episode.
+Method
+Seed Demonstrations Required
+Acceptance Rate
+Synthesis Speed (s/episode)
+Teleoperation
+None
+∼80%
+∼380
+FSM
+None
+∼30%
+∼300
+IKFlow
+Few
+∼70%
+∼15
+RL
+Many
+∼90%
+∼10
+Teleoperation. Teleoperation is a widely used paradigm for collecting robot demonstrations, where human
+operators control robots in the simulator through interfaces such as a 6-DoF controller, XR headsets, and
+keyboards. As illustrated in Figure 5a, operators can use dedicated buttons and knobs to control the gripper
+pose and opening width, enabling intuitive manipulation. During operation, human inputs are translated into
+robot control commands, enabling the robot to perform manipulation tasks while recording observations, robot
+states, and action trajectories. The collected trajectories can be further replayed, processed, and augmented to
+construct large-scale datasets for robot learning. Teleoperation provides precise and natural demonstrations,
+serving as high-quality seed trajectories for subsequent data augmentation and policy learning in simulation.
+FSM-based Method. For scenarios where demonstration trajectories are unavailable, we adopt an FSM-based
+data synthesis method. The approach first decomposes a manipulation task into a sequence of predefined
+states based on task-specific prior knowledge, such as object selection, approach, grasp, transport, and release.
+Given object poses and environmental constraints, target end-effector poses are generated for each state, and
+an inverse kinematics solver is used to obtain feasible joint configurations. By sequentially executing these
+states, complete manipulation trajectories can be automatically synthesized. As illustrated in Figure 5b,
+different episodes produce distinct trajectory distributions, while each episode follows a fixed FSM structure.
+Without requiring demonstration data, this method can rapidly generate an initial task dataset for policy
+training and evaluation.
+IKFlow-based Method. Once a small number of feasible demonstrations are available, we employ an IKFlow-
+based augmentation strategy to expand the dataset, as illustrated in Figure 5c. IKFlow models the conditional
+distribution between end-effector poses and joint configurations, enabling diverse inverse-kinematics solutions
+to be generated efficiently for the same task. In practice, a single successful demonstration serves as a seed
+trajectory, from which multiple kinematically valid joint-space candidates are obtained through latent-space
+sampling. These candidate solutions are further connected through trajectory continuity constraints and
+motion optimization to produce smooth and executable trajectories.
+RL-based Method. To further enhance data generation in complex environments, we develop a simulation-
+based RL framework for autonomous trajectory collection, as illustrated in Figure 5d. Existing demonstrations
+and simulation environments are first used to construct training tasks, while reward functions guide policy
+learning toward successful task completion. The trained policy is then deployed under randomized scene
+configurations, object properties, and initial conditions to continuously generate diverse trajectories. During
+this process, both successful and failed trajectories are recorded together with their corresponding failure
+modes and organized into a contrastive experience buffer. This enables the policy to learn from informative
+positive and negative examples, thereby improving data diversity, robustness, and task generalization beyond
+what can be achieved with human demonstrations alone.
+11
+
+
+Change the gripper's orientation
+Change the gripper's position
+Open the gripper
+Close the gripper
+(a) Teleoperation in the Simulator
+Trajectories across Different Episodes
+State Transitions in Episode 1
+Approach
+Transport
+Grasp
+Lift
+Select 
+Release
+(b) Synthetic Data Generation with an FSM-Based Method
+𝑧∼𝑁(0,1)
+𝑥∈ℝ!
+Affine Transform
+Coefficient Network
+𝑧
+𝑧":$
+𝑧$%":&
+End-Effector Poses
+Coupling Layer
+Permute Layer
+𝑃'(𝑧)
+Joint Space
+N x
+(c) Synthetic Data Generation with an IKFlow-Based Method
+·
+Cam 1
+Cam 2
+Cam 3
+Rollout 1
+Rollout 2
+Rollout 3
+Instruction
+Embodied Policy 
+Model
+Collected
+RL Trajectories
+PPO
+𝑎!
+𝑎"
+𝑎#
+𝑎$
+…
+N-step Action Chunks
+RL Update
+Embodied Simulator 
+Platform 
+(d) Synthetic Data Generation with an RL-Based Method
+Figure 5 Simulation-Enabled Synthetic Data Generation Methods. Four complementary pipelines are shown
+for generating robot trajectories in simulation: teleoperation, FSM-based generation, IKFlow-based augmentation, and
+RL-based autonomous data collection.
+12
+
+
+3.2.2
+Consistency Calibration
+Simulated robot trajectories often exhibit unnatural or even physically implausible motion patterns due to
+the lack of human motion priors. Although recent works such as CRISP [26] employ Vision-Language Models
+(VLMs) to automatically evaluate the appropriateness and naturalness of generated behaviors in simulation,
+their judgments primarily rely on visual observations and semantic understanding, making it difficult to
+capture the rich motor intuition and experience humans acquire through physical interaction. Motivated by
+these observations, we propose a Simulation →Human trajectory quality refinement method, as illustrated
+in Figure 6. The goal is to further improve the quality of trajectories generated in simulation by obtaining
+human data aligned with each simulation episode. The core idea is to convert simulated robot trajectories into
+human-hand space and ask human operators to trace the mapped hand-space trajectories from an embodied
+perspective, thereby identifying unnatural or implausible motion patterns through direct embodied feedback.
+Human operators can leverage rich physical intuition and motor experience when simulating trajectory
+execution, yielding fine-grained assessments of trajectory plausibility. Specifically, we first map the robot
+end-effector trajectories from the simulator to the human hand workspace, enabling human operators to track
+and reproduce trajectories from a first-person perspective. During this process, human operators can perceive
+awkwardness and implausible motion patterns in certain trajectories, which often reveal strategic deficiencies
+in simulated trajectories that violate human motor intuition.
+Quality Filtering
+natural
+unnatural
+Feasibility
+Naturalness
+Smoothness
+Simulation Data
+Simulation-Aligned Human Data
+Quality Filtering
+Figure 6 Simulation →Human Trajectory Quality Refinement. Robot trajectories generated in simulation
+are projected into human-hand space for embodied inspection, enabling human operators to detect unnatural motion
+patterns and obtain aligned robot-human trajectory data from the same episode.
+By systematically collecting and analyzing embodied feedback from human operators on simulated trajectories,
+we observe that the discrepancies between simulated trajectories and natural human operation manifest as
+strategic deviations across multiple dimensions. These include approach strategy deviation, where simulated
+trajectories tend to select kinematically direct paths when approaching target objects, whereas human operators
+prefer approach directions that preserve greater operational freedom for downstream actions. They also
+include temporal strategy deviation, where transitions between key operation phases in simulated trajectories
+often lack the anticipatory adjustments that humans naturally perform, resulting in insufficient motion fluency.
+Other deviations in motion patterns may arise when simulation-based planning algorithms converge to locally
+optimal but globally suboptimal solutions. Based on these naturalness criteria distilled from human embodied
+feedback, we construct a trajectory naturalness assessment framework. We then perform quality filtering on
+the simulated dataset, removing trajectory samples that violate human motor intuition, thereby obtaining a
+higher-quality training dataset.
+The key advantage of the proposed method lies in establishing a closed-loop pathway from simulation data to
+human embodied feedback and back to simulation data quality. Human operators’ physical intuition provides
+criteria for global-strategy naturalness assessment that neither per-frame evaluators nor VLMs can replace.
+The filtered dataset provides higher-quality candidate data for downstream manipulation-model training in
+both simulated and real-world settings.
+13
+
+
+3.2.3
+Robot-Human Data Alignment
+Beyond trajectory quality filtering, the Simulation →Human step also provides a mechanism for constructing
+aligned robot-human data. Starting from a simulated robot episode, we can export the same underlying task
+execution in two complementary forms: a robot-centered trajectory that preserves the robot embodiment,
+control interface, and camera observations, and a human-form trajectory obtained by projecting the robot
+end-effector motion into human-hand space. As a result, each simulated episode yields a paired robot-human
+sample with shared task semantics, object states, temporal structure, and success labels.
+This paired structure is valuable for representation alignment in the intermediate training stage before
+deployment-oriented fine-tuning, helping bridge human-centric priors and robot-executable actions. Similar in
+spirit to human-robot data construction in EgoScale [54], the aligned pairs allow the model to observe how the
+same manipulation intent appears under different embodiments and viewpoints. The robot trajectory provides
+deployment grounding, while the human-form trajectory provides an embodiment that is closer to large-scale
+human demonstration data. Training on such pairs encourages the policy representation to effectively bridge
+human-centric manipulation priors and robot-executable actions, instead of treating human and robot data as
+two unrelated sources.
+4
+Human →Simulation →Robot
+Modern robot foundation models, including Vision-Language-Action (VLA) [7], Vision-Action (VA) [6],
+and World-Action Models (WAM) [51], require data that is both scalable and deployment-faithful. Large
+robot datasets have improved generalist policies, but real-robot demonstrations remain expensive to collect
+across diverse scenes, embodiments, and tasks [6, 19, 35]. Egocentric human videos offer a much larger and
+cheaper source of manipulation experience [12], yet robots cannot directly execute them. This motivates a
+simulation-mediated data pathway that converts scalable human demonstrations into physically feasible and
+robot-centered training data.
+This section focuses on data generation, where the simulator bridges large-scale human videos and robot-
+centered data through a Human →Simulation →Robot toolchain. Specifically, the toolchain converts human
+demonstrations into feasible robot trajectories and visually realistic robot videos. Figure 7 summarizes the
+overall data pathway. It starts from egocentric human videos, extracts task-relevant hand pose cues, and uses
+the simulator to obtain robot-centered trajectories and rendered videos. The rendered results can then be
+expanded by domain randomization in the simulator and further adapted by reality augmentation to reduce
+the visual gap to real-robot deployment. Simulation is necessary because direct human-to-robot retargeting
+is often unreliable. Human hands and humanoid end-effectors differ in kinematics, contact geometry, and
+feasible force profiles, so naively transferred motions may violate joint limits, cause self-collisions, or produce
+physically inconsistent contacts. We therefore first lift human demonstrations into metric 3D motion, execute
+them inside the simulator, and then export feasible robot trajectories together with robot-view rendered
+videos. Domain randomization changes scene factors such as object instances, colors, and layouts, while reality
+augmentation improves the visual realism of the generated robot videos by adapting textures, illumination,
+and appearance. In this way, the simulator acts both as a physical feasibility filter and as a data amplifier,
+while reality augmentation makes the resulting videos closer to the visual distribution of real-robot deployment.
+The following subsections detail the Human →Simulation conversion in Sec. 4.1 and the Simulation →Robot
+conversion in Sec. 4.2.
+4.1
+Human →Simulation
+The Human →Simulation stage serves as the front-end component of the Human →Simulation →Robot
+pipeline. Its goal is not to directly copy human hand motion onto the robot, but to extract task-relevant
+motion cues from egocentric human videos and place them into the simulator context, where robot feasibility
+can be checked. In the current system, this stage is organized as a conversion workflow that focuses on hand
+motion, object-level task cues, and an editable simulator setup. Uncertain cases are manually corrected or
+verified before being used for robot rollout generation.
+Human motion and task information. The input is an egocentric manipulation video, optionally accompanied
+14
+
+
+Human Video
+Hand Pose Extraction
+Hand Pose Extraction
+Simulation Video
+Simulation Video
+Reality Augmentation
+Lighting
+Texture
+Reality Augmentation
+Robot Video
+Robot Video
+Domain Randomization
+Color
+Object
+Domain Randomization
+Human Video
+Figure 7 Human →Simulation →Robot Toolchain. Stage I: Human →Simulation. Egocentric human
+operation videos are processed to extract task-relevant hand pose cues and reconstruct the surrounding task scene,
+which are then converted into a sim-ready task representation. Stage II: Simulation →Robot. The reconstructed
+task execution is converted into robot-centered manipulation replay, where simulated robot videos are expanded
+through domain randomization over object identity, color, and scene configuration, and further enhanced by reality
+augmentation to improve texture, illumination, and visual realism.
+by depth observations, camera calibration, object annotations, or selected key frames. From the RGB stream,
+we use HaMeR [37] to estimate the demonstrator’s hand pose. These estimates are used as motion priors rather
+than direct robot actions. Instead of preserving the full human hand articulation, we extract a task-space
+description, including wrist motion, approach direction, grasp or release phase, and candidate hand–object
+interaction regions. This abstraction reduces the dependence on human-specific kinematics and keeps the
+information most relevant to robot manipulation. The task context is then instantiated in the simulator. The
+manipulated object, target container or support region, camera configuration, and robot embodiment are
+specified or selected from available assets. Object poses and task semantics are aligned with the demonstration
+when reliable estimates are available. When some quantities cannot be confidently estimated from the video
+alone, they are treated as editable parameters rather than fixed outputs of the perception system during
+rollout construction and validation.
+Constraint-aware robot rollout. After the motion prior and task context are available, the demonstration
+is instantiated in the simulator and adapted to the target robot. The human trajectory provides a coarse
+task prior, while the simulator checks whether a corresponding robot rollout is feasible under the robot
+embodiment. This follows the motivation of recent human-video-to-robot-skill pipelines, where the simulator is
+used to bridge the embodiment gap between human demonstrations and robot manipulation [13]. The rollout
+is filtered by kinematic, safety, and task-level constraints. These constraints cover joint limits, reachable
+workspace, gripper range, collision avoidance, object accessibility, grasp or support stability, and target-region
+completion. If a rollout violates these constraints, it can be locally adjusted, manually reviewed, or excluded
+from the executable training set. This prevents visually plausible but physically invalid human motions from
+being used as robot demonstrations.
+Front-end products for render-and-overlay. The steps above feed the full-simulation route, where the
+robot is reconstructed and rendered inside the simulator. The same stage can also prepare the inputs for the
+render-and-overlay route, which later composites the robot onto the original video in Sec. 4.2. For that route,
+two front-end products are produced here. First, the demonstrator’s hand is removed from the egocentric video
+with a diffusion-based video inpainting model, which fills the occluded region and yields a clean, hand-free
+background that preserves the original scene appearance. Second, the reconstructed 3D hand pose annotations
+15
+
+
+are used to solve the target robot’s arm degrees of freedom through inverse kinematics (IK), so that the robot
+end-effector follows the demonstrated wrist motion while respecting the robot embodiment and the same
+feasibility constraints above.
+Outputs. For each accepted demonstration, the Human →Simulation stage produces a robot-centered simu-
+lated episode. The episode contains robot states, end-effector poses, gripper commands, camera observations,
+object poses, contact events, and task annotations. Compared with the original human video, the resulting
+data is expressed in the robot’s action and observation space. Compared with a purely visual reconstruction, it
+is tied to an executable robot state and can be replayed, perturbed, and rendered under controlled conditions.
+These robot-centered rollouts serve as seed data for the following Simulation →Robot stage, where domain
+randomization and reality augmentation are used to produce more diverse and realistic robot-view videos for
+downstream training.
+4.2
+Simulation →Robot
+The Simulation →Robot stage converts the robot-centered simulated episodes from Sec. 4.1 into visually diverse
+robot-view videos for downstream training. As illustrated in Figure 7, this stage starts from videos rendered
+in the simulator and produces two types of outputs: domain-randomized videos and realism-augmented
+robot-view videos. We implement this stage through domain-randomized rendering, reality augmentation
+based on Cosmos Transfer [3], and appearance-level visual generalization.
+Domain-randomized simulation rendering. We first expand each simulated episode by randomizing
+task-relevant and visual factors inside the simulator. At the task level, object poses, container locations,
+and object combinations are varied while maintaining reachability and task feasibility. At the visual level,
+object colors, container colors, distractor objects, and local textures are randomized. For example, in the
+basket manipulation task shown in Figure 7, changing the basket color or the manipulated object produces
+multiple valid videos from the same task structure. This follows the standard domain-randomization principle:
+increasing the coverage of the simulation distribution can reduce the visual and state mismatch encountered
+during real deployment [38, 43]. The output is a set of domain-randomized videos with controlled variations
+in object identity, color, pose, and local scene configuration. Because these videos are generated inside the
+simulator, they remain aligned with robot states, object poses, camera parameters, and task labels, making
+them usable as paired trajectory-video data for robot foundation model training.
+Reality augmentation with Cosmos Transfer. Domain randomization improves diversity, but simulated
+videos may still differ from those captured by real robot cameras. We therefore use Cosmos Transfer [3]
+as a reality-augmentation module to translate simulated clips into more realistic robot-view videos. In our
+pipeline, the RGB video provides the motion and scene layout, while structural signals such as depth, edges,
+or segmentation can be used to preserve the spatial structure of the scene during visual transfer. This step
+adapts the visual appearance of the video while preserving the task content, including robot motion and
+object movement. Quality checks are applied to ensure that the transferred videos remain consistent with the
+original simulation labels. Thus, the same executable trajectory can provide both physically grounded labels
+and visually enhanced observations for downstream model training.
+Appearance-level visual generalization. Beyond one-to-one reality augmentation, the same transfer
+module can generate plausible appearance variants from a fixed rollout, such as changes in tabletop material,
+illumination, and global light tone. This complements domain randomization in simulation: the simulator
+varies physically explicit factors such as object pose, object identity, and container color, while Cosmos-based
+transfer adjusts higher-level appearance factors that are costly to author manually.
+Render-and-overlay alternative. The render-and-overlay route completes the alternative path by turning
+the two front-end products from Sec. 4.1, namely the hand-free inpainted video and the IK-solved robot arm
+trajectory, into a robot-view video without a fully simulated scene. The IK-solved robot arm is rendered and
+overlaid onto the inpainted video, aligning it with the original scene geometry and camera viewpoint. A video
+editing model such as Cosmos Transfer [3] then corrects occlusion boundaries, contact shadows, and other
+physical details, harmonizing the overlaid robot with the surrounding scene. Because the background is the
+16
+
+
+real video rather than a rendered scene, this route preserves the original appearance and illumination, while
+still producing robot-centered videos paired with IK-solved trajectories.
+The Simulation →Robot stage therefore produces domain-randomized videos and reality-augmented robot-view
+videos. Together, they enhance controllable diversity and visual realism while preserving the physical structure
+and privileged annotations provided by the underlying digital twin.
+5
+Scalable Simulation Infrastructure
+JoyAI-Sim requires a unified infrastructure that can scale simulation execution, scene construction, and task
+development. This section introduces the cloud-native execution layer and the NVIDIA Isaac Lab Arena [34]
+framework used to expand validated simulation prototypes into a diverse task suite.
+5.1
+Cloud-Native Infrastructure for Data Generation and Evaluation
+JoyAI-Sim organizes simulator rollout, data conversion, robot-view rendering, reality augmentation, data
+management, and policy screening as a cloud-native execution layer on JD Cloud1. The cloud deployment
+is supported by JoyBuilder 2.0 service entries2, including the embodied simulation service for cloud-side
+simulation execution3 and the service for reality augmentation4. As illustrated in Figure 8, this layer sits below
+the bidirectional Robot ⇌Simulation ⇌Human workflow and provides shared toolchain runtime services for
+both data generation and evaluation. Its purpose is not to introduce an additional operational stage, but to
+provide a common execution substrate through which the two pathways can be scaled and managed under
+consistent runtime configurations.
+Toolchain Runtime Services
+Robot
+Simulation
+Human
+Robot
+Simulation
+Human
+Simulation Service
+l
+Physics compute
+l
+Distributed Rendering
+l
+Fast simulation
+Elastic Scheduling
+l
+Elastic GPU/CPU
+l
+Job scheduling
+l
+Workflow Orchestration
+High-Performance Storage
+l
+Distributed storage
+l
+Parallel access/cache
+l
+Asset, video & trajectory storage
+Embodied Data Lake
+l
+Embodied data lake
+l
+Metadata/versioning
+l
+Robot-scene-sensor data
+Cloud Support Service
+Figure 8 Cloud-Native Infrastructure for Embodied Data Generation and Evaluation. JD Cloud provides
+the cloud-side execution substrate for the Robot ⇌Simulation ⇌Human workflow. The infrastructure integrates
+simulation service, embodied data lake, high-performance storage, and elastic scheduling.
+Corresponding to the four cloud support services in Figure 8, the cloud-side infrastructure consists of four
+functional components. The simulation service provides simulation and rendering engine support, including
+parallel physics computation, distributed rendering, and high-throughput simulation execution. It is responsible
+for scene preparation, robot embodiment loading, camera configuration, task rollout execution, and robot-view
+video rendering. The elastic scheduling and governance component provides GPU/CPU elastic resources,
+distributed job scheduling, and workflow orchestration, allowing rollout, rendering, and augmentation jobs to
+be executed in parallel under controlled runtime versions. The high-performance storage component supports
+parallel access and caching for large-scale assets, videos, and trajectory files. The embodied data lake unifies
+1https://www.jdcloud.com/
+2https://docs.jdcloud.com/cn/jdaip/product-overview
+3https://docs.jdcloud.com/cn/jdaip/create-embodiedsimulation
+4https://docs.jdcloud.com/cn/jdaip/Notebook-Cosmos-Transfer
+17
+
+
+robot, scene, sensor, and trajectory data with metadata indexing and dataset versioning, so that generated
+data and evaluation results remain traceable across experiments.
+This shared runtime is designed to support three capabilities for data generation and evaluation. First, it
+provides an execution interface for batching simulation rollouts, rendering robot-view trajectories, and applying
+domain randomization over object instances, object poses, scene layouts, illumination, textures, backgrounds,
+and robot states. Each accepted rollout can be exported with synchronized states, actions, object poses,
+camera observations, and task annotations, allowing a validated task setup to produce multiple physically
+grounded training examples rather than a single deterministic replay. Second, it provides a standardized
+interface between simulation rendering and reality augmentation. The simulator preserves physically explicit
+trajectories, privileged states, and structured annotations, while the realism-augmentation module is intended
+to reduce the visual gap to robot-camera observations without changing the underlying task execution. Third,
+it provides a common configuration layer for policy screening by fixing runtime versions, assets, embodiments,
+camera models, success predicates, and output schemas across policy checkpoints. Together, these components
+are intended to provide an extensible execution foundation for scalable data generation, visual enhancement,
+and controlled simulation-based evaluation across different deployment workloads.
+5.2
+Isaac Lab Arena for Scalable Scene and Task Expansion
+JoyAI-Sim integrates with the NVIDIA Isaac Lab Arena [34] by adopting its compositional Scene–Embodiment–
+Task abstractions for environment construction and policy evaluation. In this integration, a scene is assembled
+from independently registered assets, including manipulable objects, articulated objects, backgrounds, and
+other environmental elements. An embodiment encapsulates the robot’s physical configuration, sensors,
+observations, and action interfaces, while a task defines the objective, initialization and reset logic, event
+handling, termination and success conditions, and evaluation metrics. JoyAI-Sim registers reconstructed
+digital-twin scenes and robot configurations through these interfaces, preserving the physical assets, spatial
+layouts, and task-relevant properties of the corresponding real-world evaluation settings. Task definitions,
+observation and action spaces, reset procedures, success predicates, and evaluation metrics are then organized
+through the same Arena abstractions. Figure 9 illustrates how JoyAI-Sim is organized within the broader
+Isaac Lab Arena ecosystem. This integration turns each reconstructed digital twin into a reusable environment
+specification and provides a consistent interface for extending its scenes and tasks.
+RoboLab
+JoyAI-Sim
+RoboTwin
+… …
+Isaac Lab Arena
+Figure 9 JoyAI-Sim Integrated Within Isaac Lab Arena for Unified Embodied Simulation and Evaluation.
+Isaac Lab Arena provides a common interface for simulation environments and embodied AI benchmarks. Within the
+broader Arena ecosystem, JoyAI-Sim complements simulation environments and embodied AI benchmarks such as
+RoboLab, RoboCasa, RoboTwin, and LIBERO, supporting standardized policy deployment and evaluation through a
+shared framework.
+Within this framework, JoyAI-Sim is designed to expand each validated scene–task prototype from a single
+configuration into a family of variants. The planned expansion covers object instances and layouts, scene
+appearance and geometry, initial states, robot embodiments, and task parameters, allowing one manually
+validated setup to seed N systematically generated environments. This one-to-N design supports multiple
+manipulation tasks with consistent interfaces and evaluation criteria. Together with the cloud-native execution
+layer, Arena enables scalable rollout generation and reproducible policy evaluation.
+18
+
+
+6
+Experiments
+We evaluate JoyAI-Sim from two complementary perspectives: model evaluation and data synthesis. From the
+model-evaluation perspective, we assess whether digital twins reconstructed from real-robot settings preserve
+deployment-relevant evaluation signals while enabling efficient and repeatable policy evaluation. From the
+data-synthesis perspective, we examine whether simulation-generated trajectories improve policy performance
+when combined with real-robot demonstrations, and whether embodied human feedback further improves the
+synthesized data by identifying and filtering unnatural manipulation strategies. Together, these experiments
+characterize JoyAI-Sim as a simulation-centered framework for reliable model evaluation and high-quality
+data synthesis.
+6.1
+Digital-Twin Evaluation: Consistency, Efficiency, and Stability
+Real-Simulation Consistency.
+We assess real-simulation consistency at two complementary levels:
+Pearson: 𝑟= 0.89
+Spearman: 𝜌= 0.78
+Figure 10
+Correlation Between Simu-
+lation and Real-Robot Success Rates.
+Each point denotes one paired evaluation. The
+dashed black line is the 1∶1 reference line, while
+the solid red line is the least-squares linear
+regression fit. The correlation coefficient indi-
+cates strong sim-to-real consistency.
+environment-level outcome reproduction and policy-level eval-
+uation agreement.
+At the environment level, we replay in
+simulation 100 matched real-robot trajectories collected from
+the desk-tidying task, using the same task definitions and
+object-level success criteria. Following the scene and interac-
+tion alignment protocols described in Sec. 3.1.2 and Sec. 3.1.3,
+each real-robot setup is reconstructed as a digital twin by
+aligning the task-relevant scene layout, robot embodiment, con-
+trol interface, and episode lifecycle. We replay the recorded
+control streams in simulation and compare the resulting ob-
+ject placements with those observed during the corresponding
+real-robot executions. A replay is considered consistent when
+the task-relevant objects are placed in the same target loca-
+tions as in the real scene after task completion. Among the
+evaluated trajectories, approximately 90% of the simulation
+replays reproduce object-placement outcomes consistent with
+their real-robot counterparts.
+At the policy-evaluation level, we evaluate checkpoints from
+different training configurations and training steps in both the
+digital twin and on the real robot, yielding paired simulation
+and real-robot success rates.
+As shown in Figure 10, the
+two metrics exhibit a strong positive linear association, with
+Pearson’s r = 0.89, while their rank-based association is also positive, with Spearman’s ρ = 0.78. The results
+indicate that checkpoints performing better in simulation generally also perform better on the real robot.
+Taken together, the trajectory-level agreement and policy-level correlation show that the reconstructed digital
+twin reproduces task-relevant real-world outcomes while preserving useful relative performance signals across
+candidate policies. This supports its use as a simulation-first screening environment before selective real-robot
+evaluation.
+Evaluation Efficiency and Stability. We evaluate the operational efficiency and stability of Simulation using
+two metrics: evaluation throughput and repeated-run stability. Throughput is measured under representative
+deployment configurations for each evaluation platform, reflecting their achievable system-level capacity rather
+than a hardware-normalized comparison. The simulation platform uses 8 GPUs, with 8 parallel instances per
+GPU, yielding 64 concurrent environments. Under this configuration, Simulation completes 128 evaluation
+episodes per hour, compared with 40 episodes per hour using the physical-robot evaluation setup, providing a
+3.2× increase in overall evaluation throughput. To assess stability, we conduct multiple independent evaluation
+runs and report the standard deviation of the resulting success-rate estimates. Simulation achieves a standard
+deviation of 3.16%, compared with 5.07% on the physical robot, indicating more repeatable evaluation
+results under matched task definitions. Together, these results demonstrate that Simulation provides a
+high-throughput and stable screening platform for efficiently evaluating candidate policies before selective
+19
+
+
+Table 4 Efficiency and Stability of Simulation and Real-Robot Evaluation. Simulation provides faster and
+more repeatable evaluation while preserving the real-robot deployment signal.
+Metric
+Simulation
+Real Robot
+Simulation Improvement
+Evaluation Throughput (episodes/hour) ↑
+128
+40
+3.2× higher
+Success-Rate Std. Across Runs (%) ↓
+3.16
+5.07
+37.7% lower
+real-robot deployment. Table 4 summarizes the evaluation throughput and stability results.
+6.2
+Policy Gains from Simulation-Generated Data and Human Filtering
+We investigate how simulation-generated data and human filtering improve JoyAI-RA [52] in downstream
+robot manipulation tasks.
+The evaluation uses tabletop organization as a representative manipulation
+benchmark involving perception, grasping, object transport, and precise target placement. This multi-stage
+structure provides a practical setting for assessing whether synthetic trajectories can complement real-robot
+demonstrations and support effective physical execution.
+Figure 11 Qualitative Visualization of Simulation →Human Trajectory Conversion. Simulation-generated
+robot trajectories are converted into human-hand visualizations, allowing operators to assess motion naturalness and
+strategy quality from an embodied perspective.
+SimGen constructs synthetic training data through three complementary mechanisms: teleoperation in
+simulation, automatic trajectory generation using finite-state machines (FSMs), and IKFlow-based trajectory
+augmentation. To further improve data quality, human filtering (HF) projects the resulting robot end-effector
+trajectories into human-hand space, enabling operators to inspect each execution from an embodied perspective.
+As illustrated in Figure 11, this conversion makes global strategy-level artifacts more apparent, including
+overly direct approach paths, missing pre-adjustment motions, and abrupt transitions between manipulation
+phases. Trajectories exhibiting such unnatural behaviors are removed before policy training.
+We compare four training-data configurations: Real, using only real-robot demonstrations; Real + SimGen,
+augmenting the real data with trajectories synthesized through the SimGen pipeline; Real + SimGen + HF,
+retaining simulation-generated trajectories after human filtering; and Real + SimGen + RL, incorporating
+additional trajectories mined through reinforcement learning. These configurations isolate the contributions
+of simulation-generated data, human filtering, and reinforcement-learning-based data mining.
+Figure 12 reports policy success rates in the matched simulation and real-robot environments. The Real-only
+baseline achieves a success rate of 60% in both settings. Adding SimGen increases the success rate to 80%
+in simulation and 90% on the real robot, corresponding to absolute gains of 20 and 30 percentage points,
+20
+
+
+Real
+(Base)
+Real +
+SimGen
+Real +
+SimGen + HF
+Real +
+SimGen + RL
+Real
+(Base)
+Real +
+SimGen
+Real +
+SimGen + HF
+Real +
+SimGen + RL
+50
+60
+70
+80
+90
+100
+Success Rate (%)
+60%
+80%
+85%
+85%
+60%
+90%
+95%
+90%
+Simulation Evaluation
+Real Robot Evaluation
+Real
+Real + SimGen
+Real + SimGen + HF
+Real + SimGen + RL
+Figure 12 Comparison of Policy Success Rates Under Different Training Strategies in Simulation and
+Real-Robot Experiments. Simulation-generated data improves policy performance, while human filtering achieves
+the highest success rates in both evaluation settings.
+respectively. Human filtering further raises the success rates to 85% and 95%, achieving the best overall
+performance and improving upon SimGen alone by 5 percentage points in both settings.
+The reinforcement-learning variant reaches an 85% success rate in simulation and 90% on the real robot.
+Although it matches the simulation performance of human filtering, it provides no additional gain over
+SimGen alone in the real-robot evaluation. Overall, the results identify SimGen as the primary source of
+policy improvement, while the consistent gains from human filtering demonstrate the value of removing
+trajectories with unnatural embodied strategies. Within this benchmark, the strong real-robot performance
+further indicates that simulation-generated experience can effectively support physical deployment.
+7
+Conclusion
+JoyAI-Sim is a simulation-enabled interconversion toolchain for the embodied data pyramid. JoyAI-Sim
+formulates the Robot ⇌Simulation ⇌Human paradigm, using simulation as the central alignment layer
+between robot data and human data. This bidirectional formulation is instantiated through two complementary
+pathways. In the Robot →Simulation →Human pathway, real-robot tasks and success criteria anchor calibrated
+digital-twin evaluators, in which simulation enables scalable policy evaluation, while synthesized trajectories
+can be inspected with human embodied feedback before use as candidate training data. In the Human →
+Simulation →Robot pathway, egocentric human demonstrations are lifted into the simulator, checked under
+robot physical constraints, and converted into robot-centered trajectories and robot-view observations for
+downstream policy training. Together, these pathways form a simulation-centered data loop that reduces the
+cost and variance of repeated evaluation while supporting scalable robot data generation. The reconstruction,
+simulation, rendering, and realism-enhancement modules are organized as services on JD Cloud, turning
+the toolchain into reusable infrastructure for robot data production and deployment-oriented evaluation.
+JoyAI-Sim further integrates with NVIDIA Isaac Lab Arena to organize reconstructed environments, robot
+embodiments, and task definitions under a unified interface, supporting reusable benchmark construction and
+scalable task development.
+21
+
+
+Appendices
+A
+Additional Real-Robot Generalization Evaluation
+Background
+Origin
+Red Cloth
+Gray Cloth
+Green Cloth
+Patterned Cloth
+Imaging Perturbation
+Origin
+Low
+Medium
+High
+Max
+Illumination
+Origin
+Yellow Light
+Orange Light
+Blue Light
+Purple Light
+Robot State
+Origin
+Forward Offset
+Backward Offset
+Left Yaw
+Right Yaw
+Object Layout
+Origin
+Shuffle 1
+Shuffle 2
+Shuffle 3
+Shuffle 4
+(a) Generalization Axes in Study Room
+Background
+Origin
+Red Cloth
+Gray Cloth
+Green Cloth
+Patterned Cloth
+Imaging Perturbation
+Origin
+Low
+Medium
+High
+Max
+Illumination
+Origin
+Yellow Light
+Orange Light
+Blue Light
+Purple Light
+Robot State
+Origin
+Forward Offset
+Backward Offset
+Left Yaw
+Right Yaw
+Object Layout
+Origin
+Shuffle 1
+Shuffle 2
+Shuffle 3
+Shuffle 4
+(b) Generalization Axes in Living Room
+Figure 13 Representative Real-World Observations for Generalization Evaluation. Real-robot observations
+are captured under controlled real-world generalization settings for study-room and living-room tidy-up tasks.
+Figure 13 provides representative head-camera observations from the physical robot for the controlled real-
+world generalization settings discussed in Section 3.1.1. These observations span tidy-up tasks in study rooms
+and living rooms with diverse visual variations.
+22
+
+
+B
+Additional Sim-Ready Asset Statistics
+This appendix summarizes the sim-ready asset library used in the simulator. Figure 14 presents its hierarchical
+taxonomy, while Figure 15 reports per-category instance counts. Together, they characterize the library’s
+semantic coverage and instance-level diversity, supporting controlled object replacement, clutter synthesis,
+and domain randomization. Table 5 further summarizes asset categories spanning furniture, storage objects,
+tools, appliances, food items, and fixtures.
+Storage
+Containers
+bottle
+cup
+plate
+bowl
+pot
+medicine_bottle
+tray
+mug
+teapot
+can
+dish
+red_wine_glass
+pencup
+kettle
+sauce_can
+wineglass
+jam_jar
+pillbottle
+pump_bottle
+container
+cup_with_liquid
+liangbei
+decanter
+redwine_glass
+liquors_glass
+Storage
+cabinet
+tvstand
+shoecabinet
+ikea_furniture
+chestofdrawers
+sideboardcabinet
+wardrobe
+storagefurniture
+phonestand
+displaystand
+breadbasket
+drawers
+bookcase
+cup_shelf
+cupboard
+plate_shelf
+rack
+Boxes
+box
+glasses_case
+plasticbox
+cardboard_box
+toolbox
+coffee_box
+tea_box
+msg
+wooden_box
+shoe_box
+carton
+Bags
+basket
+shoppingtrolley
+handbag
+backpack
+cart
+Furniture
+Tables
+table
+desk
+counter
+teatable
+board
+Seating
+chair
+couch
+stool
+sofa_chair
+sofachair
+Beds
+bed
+nightstand
+Shelving
+shelf
+bookshelf
+Food
+Fresh
+mango
+pomegranate
+shrimp
+egg
+corn
+mangosteen
+lemon
+orange
+conch
+lotus_root
+pear
+banana
+sweet_potato
+egg_p
+peach
+pitaya
+carrot
+onion
+bamboo_shoots
+tomato
+starfish
+pineapple
+chili
+garlic
+fruit
+vagetable
+asparagus
+cucumber
+apple
+Cooked
+bread
+sausage
+hamburger
+egg_tart
+dumpling
+hot_dog
+waffle
+cake
+donut
+pastry
+mooncake
+chicken_leg
+hamburg
+french_fries
+chips_tub
+baguette
+Drink
+boxed_beverage
+milk_tea
+soy_sauce
+olive_oil
+boxdrink
+milk_box
+vinegar
+baisuishan
+wuliangye
+Hygiene
+toothpaste
+toothbrush
+facial_cream
+hand_cream
+tissue
+shampoo
+soap
+lipstick
+candle
+candlestick
+roll_paper
+perfume
+hydrating_oil
+Tool
+Kitchen
+pan
+knife
+egg_placer
+teanet
+tongs
+spoon
+skillet
+steamer
+fork
+Hand Tool
+hammer
+tape_measure
+scissor
+stapler
+scissors
+drill
+woodenmallet
+spanner
+smallshovel
+screwdriver
+Stationery
+book
+pen
+eraser
+folder
+seal
+brush_pen
+markpen
+glue
+notebook
+whiteboard_eraser
+mini_chalkboard
+Cleaning
+brush
+waterer
+cleaner
+roller
+mop
+dustpan
+watering_can
+Appliance
+Kitchen
+microwave
+washingmachine
+refrigerator
+oven
+electriccooker
+dishwasher
+hearth
+coffeemaker
+coffeemachine
+ricecooker
+waterdispenser
+Electronics
+monitor
+tv
+keyboard
+mouse
+clock
+laptop
+remote_control
+power_strip
+telephone
+calculator
+timer
+real_camera
+battery
+speaker
+remotecontrol
+phone
+scanner
+electronicscale
+screen
+microphone
+small_speaker
+Lighting
+light
+lamp
+ceiling_light
+flash_light
+Personal
+fan
+hair_dryer
+medical_equipment
+watch
+razor
+Textile
+Bedding
+pillow
+blanket
+Clothing
+shoe
+clothes
+belt
+umbrella
+glasses
+hat
+Cloth
+towel
+pet_collar
+Curtain
+curtain
+Entertainment
+Vehicles
+toy_bus
+toy_train
+toy_boat
+toy_truck
+toy_motorcycle
+toy_plane
+toy_car
+toycar
+mobility
+bicycle
+Sport
+ball
+table_tennis_bat
+whistle
+dumbbell
+dumbbell_rack
+table_tennis
+Plush
+toy
+garage_kit
+toy_animals
+dinosaur
+toy_plant
+Game
+rubik_cube
+chess
+rubik_cube_old
+chinese_chess
+piano
+block
+gong
+callbell
+woodenblock
+playingcards
+rubikscube
+bell
+fluted_block
+musical_instrument
+Fixture
+Sanitary
+trashcan
+faucet
+toilet
+sink
+bathtub
+tabletrashbin
+trash
+dustbin
+Openings
+door
+sliding_door
+double_door
+wall
+Decoration
+plant
+decoration
+picture
+person
+mirror
+props
+trophy
+rest
+paymentsign
+pot_art
+globe
+insert_the_flower_in_vase
+coaster
+Sundry
+other_misc
+other_flat
+other_tiny
+other_long
+other_large
+usd
+other_unknown
+Figure 14 Hierarchical Distribution of Sim-Ready Assets. The sunburst chart organizes the asset library by
+scene-level category, functional role, and fine-grained object class, providing an overview of the semantic coverage of
+the simulator asset space.
+23
+
+
+1
+10
+100
+1,000
+10,000
+Amount
+apple
+asparagus
+backpack
+baguette
+baisuishan
+ball
+bamboo_shoots
+banana
+basket
+bathtub
+battery
+bed
+bell
+belt
+bicycle
+blanket
+block
+board
+book
+bookcase
+bookshelf
+bottle
+bowl
+box
+boxdrink
+boxed_beverage
+bread
+breadbasket
+brush
+brush_pen
+cabinet
+cake
+calculator
+callbell
+can
+candle
+candlestick
+cardboard_box
+carrot
+cart
+carton
+ceiling_light
+chair
+chess
+chestofdrawers
+chicken_leg
+chili
+chinese_chess
+chips_tub
+cleaner
+clock
+clothes
+coaster
+coffee_box
+coffeemachine
+coffeemaker
+conch
+container
+corn
+couch
+counter
+cucumber
+cup
+cup_shelf
+cup_with_liquid
+cupboard
+curtain
+decanter
+decoration
+desk
+dinosaur
+dish
+dishwasher
+displaystand
+donut
+door
+double_door
+drawers
+drill
+dumbbell
+dumbbell_rack
+dumpling
+dustbin
+dustpan
+egg
+egg_p
+egg_placer
+egg_tart
+electriccooker
+electronicscale
+eraser
+facial_cream
+fan
+faucet
+flash_light
+fluted_block
+folder
+fork
+french_fries
+fruit
+garage_kit
+garlic
+glasses
+glasses_case
+globe
+glue
+gong
+hair_dryer
+hamburg
+hamburger
+hammer
+hand_cream
+handbag
+hat
+hearth
+hot_dog
+hydrating_oil
+ikea_furniture
+t_the_flower_in_vase
+jam_jar
+kettle
+keyboard
+knife
+lamp
+laptop
+lemon
+liangbei
+light
+lipstick
+liquors_glass
+lotus_root
+mango
+mangosteen
+markpen
+medical_equipment
+medicine_bottle
+microphone
+microwave
+milk_box
+milk_tea
+mini_chalkboard
+mirror
+mobility
+monitor
+mooncake
+mop
+mouse
+msg
+2
+7
+7
+2
+23
+17
+25
+81
+13
+9
+212
+2
+26
+327
+7
+5
+13,289
+4
+52
+2,312
+210
+857
+4
+10
+89
+5
+28
+6
+356
+21
+26
+6
+27
+9
+5
+10
+20
+6
+54
+1,089
+20
+31
+12
+10
+13
+4
+4
+90
+93
+7
+5
+17
+27
+2
+29
+129
+49
+6
+879
+3
+2
+840
+571
+161
+35
+15
+74
+5
+18
+11
+4
+5
+7
+7
+4
+24
+2
+34
+23
+26
+26
+81
+5
+28
+39
+41
+271
+7
+2
+10
+2
+4
+7
+106
+8
+5
+37
+2
+6
+6
+29
+6
+33
+21
+35
+9
+4
+70
+22
+4
+37
+2
+5
+6
+136
+33
+79
+76
+29
+341
+24
+27
+48
+29
+6
+15
+103
+4
+130
+4
+6
+145
+5
+139
+13
+3
+130
+6
+1
+10
+100
+1,000
+10,000
+Amount
+mug
+musical_instrument
+nightstand
+notebook
+olive_oil
+onion
+orange
+other_flat
+other_large
+other_long
+other_misc
+other_tiny
+other_unknown
+oven
+pan
+pastry
+paymentsign
+peach
+pear
+pen
+pencup
+perfume
+person
+pet_collar
+phone
+phonestand
+piano
+picture
+pillbottle
+pillow
+pineapple
+pitaya
+plant
+plasticbox
+plate
+plate_shelf
+playingcards
+pomegranate
+pot
+pot_art
+power_strip
+props
+pump_bottle
+rack
+razor
+real_camera
+red_wine_glass
+redwine_glass
+refrigerator
+remote_control
+remotecontrol
+rest
+ricecooker
+roll_paper
+roller
+rubik_cube
+rubik_cube_old
+rubikscube
+sauce_can
+sausage
+scanner
+scissor
+scissors
+screen
+screwdriver
+seal
+shampoo
+shelf
+shoe
+shoe_box
+shoecabinet
+shoppingtrolley
+shrimp
+sideboardcabinet
+sink
+skillet
+sliding_door
+small_speaker
+smallshovel
+soap
+sofa_chair
+sofachair
+soy_sauce
+spanner
+speaker
+spoon
+stapler
+starfish
+steamer
+stool
+storagefurniture
+sweet_potato
+table
+table_tennis
+table_tennis_bat
+tabletrashbin
+tape_measure
+tea_box
+teanet
+teapot
+teatable
+telephone
+timer
+tissue
+toilet
+tomato
+tongs
+toolbox
+toothbrush
+toothpaste
+towel
+toy
+toy_animals
+toy_boat
+toy_bus
+toy_car
+toy_motorcycle
+toy_plane
+toy_plant
+toy_train
+toy_truck
+toycar
+trash
+trashcan
+tray
+trophy
+tv
+tvstand
+umbrella
+usd
+vagetable
+vinegar
+waffle
+wall
+wardrobe
+washingmachine
+watch
+waterdispenser
+waterer
+watering_can
+whistle
+whiteboard_eraser
+wineglass
+wooden_box
+woodenblock
+woodenmallet
+wuliangye
+49
+120
+3
+5
+20
+28
+7,426
+337
+522
+7,866
+1,167
+84
+109
+15
+4
+21
+26
+2,666
+7
+4
+175
+4
+5
+7
+10
+402
+5
+975
+15
+21
+663
+11
+705
+2
+3
+46
+166
+4
+28
+75
+5
+9
+19
+12
+87
+51
+7
+4
+3
+4
+3
+30
+16
+3
+5
+53
+5
+15
+10
+4
+6
+29
+343
+509
+40
+30
+41
+28
+68
+4
+6
+3
+4
+29
+56
+13
+5
+5
+7
+5
+12
+16
+3
+109
+20
+25
+421
+2
+20
+11
+18
+6
+5
+32
+39
+27
+20
+31
+130
+17
+5
+8
+44
+66
+318
+494
+91
+52
+66
+33
+36
+33
+12
+58
+44
+6
+6
+310
+101
+5
+138
+63
+16
+7
+3
+22
+20
+123
+10
+2
+8
+18
+5
+5
+5
+Per-category object amount statistics
+Figure 15 Per-Category Object Amount Statistics. The bar chart reports the number of asset instances in each
+fine-grained object category of the sim-ready asset library. It complements the hierarchical taxonomy in Figure 14 by
+showing the instance-level scale and long-tail distribution of the collected assets.
+24
+
+
+Table 5 Sim-Ready Asset Distribution by Class and Subgroup.
+Top class
+Count
+Total share
+Subgroup
+Count
+Class share
+Fixture
+20,205
+37.7%
+Sundry
+17,320
+85.7%
+Decoration
+2,053
+10.2%
+Sanitary
+810
+4.0%
+Openings
+22
+0.1%
+Tool
+16,361
+30.5%
+Stationery
+16,022
+97.9%
+Kitchen
+192
+1.2%
+Hand Tool
+98
+0.6%
+Cleaning
+49
+0.3%
+Storage
+6,363
+11.9%
+Containers
+4,656
+73.2%
+Boxes
+945
+14.9%
+Storage
+629
+9.9%
+Bags
+133
+2.1%
+Textile
+3,117
+5.8%
+Bedding
+1,302
+41.8%
+Curtain
+840
+26.9%
+Clothing
+653
+20.9%
+Cloth
+322
+10.3%
+Furniture
+2,798
+5.2%
+Seating
+1,396
+49.9%
+Tables
+675
+24.1%
+Shelving
+395
+14.1%
+Beds
+332
+11.9%
+Appliance
+2,190
+4.1%
+Electronics
+929
+42.4%
+Kitchen
+676
+30.9%
+Illumination
+481
+22.0%
+Personal
+104
+4.7%
+Food
+1,357
+2.5%
+Fresh
+631
+46.5%
+Cooked
+364
+26.8%
+Hygiene
+323
+23.8%
+Drink
+39
+2.9%
+Entertainment
+1,270
+2.4%
+Plush
+738
+58.1%
+Vehicles
+334
+26.3%
+Game
+124
+9.8%
+Sport
+74
+5.8%
+Total
+53,661
+100.0%
+25
+
+
+References
+[1] Jad Abou-Chakra, Lingfeng Sun, Krishan Rana, Brandon May, Karl Schmeckpeper, Maria Vittoria Minniti, and
+Laura Herlant. Real-is-sim: Bridging the sim-to-real gap with a dynamic digital twin for real-world robot policy
+evaluation. arXiv preprint arXiv:2504.03597, 2025.
+[2] Hassan Abu Alhaija, Jose Alvarez, Maciej Bala, et al. Cosmos-transfer1: Conditional world generation with
+adaptive multimodal control. arXiv preprint arXiv:2503.14492, 2025.
+[3] Arslan Ali, Junjie Bai, Maciej Bala, Yogesh Balaji, Aaron Blakeman, Tiffany Cai, Jiaxin Cao, Tianshi Cao,
+Elizabeth Cha, Yu-Wei Chao, et al. World simulation with video foundation models for physical ai. arXiv preprint
+arXiv:2511.00062, 2025.
+[4] Barrett Ames, Jeremy Morgan, and George Konidaris. Ikflow: Generating diverse inverse kinematics solutions,
+2022. URL https://arxiv.org/abs/2111.08933.
+[5] Pranav Atreya, Karl Pertsch, Tony Lee, Moo Jin Kim, Arhan Jain, Artur Kuramshin, Clemens Eppner, Cyrus
+Neary, Edward Hu, Fabio Ramos, et al. Roboarena: Distributed real-world evaluation of generalist robot policies.
+arXiv preprint arXiv:2506.18123, 2025.
+[6] Anthony Brohan, Noah Brown, Justice Carbajal, Yevgen Chebotar, Joseph Dabis, Chelsea Finn, Keerthana
+Gopalakrishnan, Karol Hausman, Alex Herzog, Jasmine Hsu, et al. Rt-1: Robotics transformer for real-world
+control at scale. arXiv preprint arXiv:2212.06817, 2022.
+[7] Anthony Brohan, Noah Brown, Justice Carbajal, Yevgen Chebotar, Xi Chen, Krzysztof Choromanski, Tianli Ding,
+Danny Driess, Avinava Dubey, Chelsea Finn, et al. Rt-2: Vision-language-action models transfer web knowledge
+to robotic control. arXiv preprint arXiv:2307.15818, 2023.
+[8] Tianxing Chen, Zanxin Chen, Baijun Chen, Zijian Cai, Yibin Liu, Zixuan Li, Qiwei Liang, Xianliang Lin, Yiheng
+Ge, Zhenyu Gu, et al. Robotwin 2.0: A scalable data generator and benchmark with strong domain randomization
+for robust bimanual robotic manipulation. arXiv preprint arXiv:2506.18088, 2025.
+[9] Prithwish Dan, Kushal Kedia, Angela Chao, Edward Weiyi Duan, Maximus Adrian Pace, Wei-Chiu Ma, and
+Sanjiban Choudhury. X-sim: Cross-embodiment learning via real-to-sim-to-real. In Proceedings of the Conference
+on Robot Learning (CoRL), 2025.
+[10] Alejandro Escontrela, Justin Kerr, Arthur Allshire, Jonas Frey, Rocky Duan, Carmelo Sferrazza, and Pieter
+Abbeel. GaussGym: An open-source real-to-sim framework for learning locomotion from pixels. arXiv preprint
+arXiv:2510.15352, 2025.
+[11] Yu Fang, Yue Yang, Xinghao Zhu, Kaiyuan Zheng, Gedas Bertasius, Daniel Szafir, and Mingyu Ding. Rebot: Scaling
+robot learning with real-to-sim-to-real robotic video synthesis, 2025. URL https://arxiv.org/abs/2503.14526.
+[12] Kristen Grauman, Andrew Westbury, Eugene Byrne, Zachary Chavis, Antonino Furnari, Rohit Girdhar, Jackson
+Hamburger, Hao Jiang, Miao Liu, Xingyu Liu, et al. Ego4d: Around the world in 3,000 hours of egocentric video.
+In Proceedings of the IEEE/CVF conference on computer vision and pattern recognition, pages 18995–19012,
+2022.
+[13] Jhen Hsieh, Kuan-Hsun Tu, Kuo-Han Hung, and Tsung-Wei Ke.
+Dexman: Learning bimanual dexterous
+manipulation from human and generated videos. arXiv preprint arXiv:2510.08475, 2025.
+[14] Physical Intelligence, Ali Amin, Raichelle Aniceto, Ashwin Balakrishna, Kevin Black, Ken Conley, Grace Connors,
+James Darpinian, Karan Dhabalia, Jared DiCarlo, et al. π∗
+0.6: A vla that learns from experience. arXiv preprint
+arXiv:2511.14759, 2025.
+[15] Matteo Iovino, Julian Förster, Pietro Falco, Jen Jen Chung, Roland Siegwart, and Christian Smith. Comparison
+between behavior trees and finite state machines, 2024. URL https://arxiv.org/abs/2405.16137.
+[16] Stephen James, Zicong Ma, David Rovick Arrojo, and Andrew J. Davison. Rlbench: The robot learning benchmark
+and learning environment. IEEE Robotics and Automation Letters, 5(2):3019–3026, 2020.
+[17] Guangqi Jiang, Haoran Chang, Ri-Zhao Qiu, Yutong Liang, Mazeyu Ji, Jiyue Zhu, Zhao Dong, Xueyan Zou, and
+Xiaolong Wang. GSWorld: Closed-loop photo-realistic simulation suite for robotic manipulation. arXiv preprint
+arXiv:2510.20813, 2025.
+26
+
+
+[18] Atsushi Kanehira, Naoki Wake, Kazuhiro Sasabuchi, Jun Takamatsu, and Katsushi Ikeuchi.
+Rl-driven
+data generation for robust vision-based dexterous grasping.
+ArXiv, abs/2504.18084, 2025.
+URL https:
+//api.semanticscholar.org/CorpusID:278129761.
+[19] Alexander Khazatsky, Karl Pertsch, Suraj Nair, Ashwin Balakrishna, Sudeep Dasari, Siddharth Karamcheti,
+Soroush Nasiriany, Mohan Kumar Srirama, Lawrence Yunliang Chen, Kirsty Ellis, et al. Droid: A large-scale
+in-the-wild robot manipulation dataset. arXiv preprint arXiv:2403.12945, 2024.
+[20] Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, Ted Xiao, Ashwin Balakrishna, Suraj Nair, Rafael Rafailov,
+Ethan Foster, Grace Lam, Pannag Sanketi, Quan Vuong, Thomas Kollar, and Sergey Levine. Openvla: An
+open-source vision-language-action model. arXiv preprint arXiv:2406.09246, 2024.
+[21] Eric Kolve, Roozbeh Mottaghi, Winson Han, Eli VanderBilt, Luca Weihs, Alvaro Herrasti, Daniel Gordon, Yuke
+Zhu, Abhinav Gupta, and Ali Farhadi. AI2-THOR: An interactive 3d environment for visual AI. arXiv preprint
+arXiv:1712.05474, 2017.
+[22] Rosario Leonardi, Francesco Ragusa, Daniele Materia, Alessandro Passanisi, James Fort, Jakob Engel, and
+Giovanni Maria Farinella. Egointeract: Synthetic egocentric videos generation for interaction understanding and
+anticipation. arXiv preprint arXiv:2605.18214, 2026.
+[23] Hangyu Li, Qin Zhao, Haoran Xu, Xinyu Jiang, Qingwei Ben, Feiyu Jia, Haoyu Zhao, Liang Xu, Jia Zeng,
+Hanqing Wang, Bo Dai, Junting Dong, and Jiangmiao Pang. Teleopbench: A simulator-centric benchmark for
+dual-arm dexterous teleoperation, 2025. URL https://arxiv.org/abs/2505.12748.
+[24] Xuanlin Li, Kyle Hsu, Jiayuan Gu, Karl Pertsch, Oier Mees, Homer Rich Walke, Chuyuan Fu, Ishikaa Lunawat,
+Isabel Sieh, Sean Kirmani, Sergey Levine, Jiajun Wu, Chelsea Finn, Hao Su, Quan Vuong, and Ted Xiao.
+Evaluating real-world robot manipulation policies in simulation. In Conference on Robot Learning (CoRL), 2024.
+[25] Yihang Li, Xuelong Wei, Jingzhou Luo, Yingjing Xiao, Yibo Bai, Guangyuan Zhou, Teng Zou, Chenguang Gui,
+Jiajun Wen, He Zhang, Kangliang Chen, Xing Pan, Shuaiyan Liu, Daming Wang, Tao An, Jiayi Li, Shibo Jin,
+Wanwan Zhang, Tianyu Wang, Boren Wei, Zhixuan Huang, Fangsheng Liu, Ruodai Li, Hui Zhang, Anson Li,
+Yicheng Gong, Peng Cao, Jiaming Liang, and Liang Lin. Egolive: A large-scale egocentric dataset from real-world
+human tasks, 2026. URL https://arxiv.org/abs/2604.23570.
+[26] Jiyu Lim, Youngwoo Yoon, and Kwanghyun Park. The robot’s inner critic: Self-refinement of social behaviors
+through vlm-based replanning, 2026. URL https://arxiv.org/abs/2603.20164.
+[27] Bo Liu, Yifeng Zhu, Chongkai Gao, Yihao Feng, Qiang Liu, Yuke Zhu, and Peter Stone. Libero: Benchmarking
+knowledge transfer for lifelong robot learning. In Thirty-seventh Conference on Neural Information Processing
+Systems Datasets and Benchmarks Track, 2023.
+[28] Haozhe Lou, Yurong Liu, Yike Pan, Yiran Geng, Jianteng Chen, Wenlong Ma, Chenglong Li, Lin Wang, Hengzhen
+Feng, Lu Shi, Liyi Luo, and Yongliang Shi. Robo-gs: A physics consistent spatial-temporal model for robotic arm
+with hybrid representation. In 2025 IEEE International Conference on Robotics and Automation (ICRA), pages
+15379–15386, 2025. doi: 10.1109/ICRA55743.2025.11128786.
+[29] Viktor Makoviychuk, Lukasz Wawrzyniak, Yunrong Guo, Michelle Lu, Kier Storey, Miles Macklin, David Hoeller,
+Nikita Rudin, Arthur Allshire, Ankur Handa, and Gavriel State. Isaac gym: High performance gpu-based physics
+simulation for robot learning. In Advances in Neural Information Processing Systems (NeurIPS) Datasets and
+Benchmarks Track, 2021.
+[30] Ajay Mandlekar, Yuke Zhu, Animesh Garg, Jonathan Booher, Max Spero, Albert Tung, Julian Gao, John Emmons,
+Anchit Gupta, Emre Orbay, Silvio Savarese, and Li Fei-Fei. Roboturk: A crowdsourcing platform for robotic skill
+learning through imitation, 2018. URL https://arxiv.org/abs/1811.02790.
+[31] Ajay Mandlekar, Soroush Nasiriany, Bowen Wen, Iretiayo Akinola, Yashraj Narang, Linxi Fan, Yuke Zhu, and
+Dieter Fox. MimicGen: A data generation system for scalable robot learning using human demonstrations. In
+Conference on Robot Learning (CoRL), 2023.
+[32] Yao Mu, Tianxing Chen, Zanxin Chen, Shijia Peng, Zhiqian Lan, Zeyu Gao, Zhixuan Liang, Qiaojun Yu, Yude
+Zou, Mingkun Xu, et al. Robotwin: Dual-arm robot benchmark with generative digital twins. In Proceedings of
+the computer vision and pattern recognition conference, pages 27649–27660, 2025.
+27
+
+
+[33] Soroush Nasiriany, Abhiram Maddukuri, Lance Zhang, Adeet Parikh, Aaron Lo, Abhishek Joshi, Ajay Mandlekar,
+and Yuke Zhu.
+Robocasa: Large-scale simulation of everyday tasks for generalist robots.
+arXiv preprint
+arXiv:2406.02523, 2024.
+[34] NVIDIA Isaac Lab-Arena Contributors. Isaac lab-arena: Composable environment creation and policy evaluation
+for robotics, 2025. URL https://github.com/isaac-sim/IsaacLab-Arena.
+[35] Abby O’Neill, Abdul Rehman, Abhiram Maddukuri, Abhishek Gupta, Abhishek Padalkar, Abraham Lee, Acorn
+Pooley, Agrim Gupta, Ajay Mandlekar, Ajinkya Jain, et al. Open x-embodiment: Robotic learning datasets
+and rt-x models. In 2024 IEEE International Conference on Robotics and Automation (ICRA), pages 6892–6903,
+2024. doi: 10.1109/ICRA57147.2024.10611477.
+[36] Shivansh Patel, Xinchen Yin, Wenlong Huang, Shubham Garg, Hooshang Nayyeri, Li Fei-Fei, Svetlana Lazebnik,
+and Yunzhu Li. A real-to-sim-to-real approach to robotic manipulation with vlm-generated iterative keypoint
+rewards. In Proceedings of the IEEE International Conference on Robotics and Automation (ICRA), 2025.
+[37] Georgios Pavlakos, Dandan Shan, Ilija Radosavovic, Angjoo Kanazawa, David Fouhey, and Jitendra Malik.
+Reconstructing hands in 3D with transformers. In Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR), 2024.
+[38] Xue Bin Peng, Marcin Andrychowicz, Wojciech Zaremba, and Pieter Abbeel. Sim-to-real transfer of robotic
+control with dynamics randomization. In IEEE International Conference on Robotics and Automation, 2018.
+[39] Manolis Savva, Abhishek Kadian, Oleksandr Maksymets, Yili Zhao, Erik Wijmans, Bhavana Jain, Julian Straub,
+Jia Liu, Vladlen Koltun, Jitendra Malik, Devi Parikh, and Dhruv Batra. Habitat: A platform for embodied AI
+research. In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV), 2019.
+[40] Bokui Shen, Fei Xia, Chengshu Li, Roberto Martín-Martín, Linxi Fan, Guanzhi Wang, Claudia Pérez-D’Arpino,
+Shyamal Buch, Sanjana Srivastava, Lyne P. Tchapmi, Micael E. Tchapmi, Kent Vainio, Josiah Wong, Li Fei-Fei,
+and Silvio Savarese. iGibson 1.0: A simulation environment for interactive tasks in large realistic scenes. In
+Proceedings of the IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS), 2021.
+[41] Modi Shi, Shijia Peng, Jin Chen, Haoran Jiang, Yinghui Li, Di Huang, Ping Luo, Hongyang Li, and Li Chen.
+Egohumanoid: Unlocking in-the-wild loco-manipulation with robot-free egocentric demonstration. arXiv preprint
+arXiv:2602.10106, 2026.
+[42] Yu Sun, Meng Cao, Ping Yang, Rongtao Xu, Yunxiao Yan, Runze Xu, Liang Ma, Roy Gan, Andy Zhai, Qingxuan
+Chen, et al. Maniparena: Comprehensive real-world evaluation of reasoning-oriented generalist robot manipulation.
+arXiv preprint arXiv:2603.28545, 2026.
+[43] Josh Tobin, Rachel Fong, Alex Ray, Jonas Schneider, Wojciech Zaremba, and Pieter Abbeel. Domain randomization
+for transferring deep neural networks from simulation to the real world. In IEEE/RSJ International Conference
+on Intelligent Robots and Systems (IROS), 2017.
+[44] Marcel Torne, Anthony Simeonov, Zechu Li, April Chan, Tao Chen, Abhishek Gupta, and Pulkit Agrawal.
+Reconciling reality through simulation: A real-to-sim-to-real approach for robust manipulation. arXiv preprint
+arXiv:2403.03949, 2024.
+[45] Homer Walke, Kevin Black, Abraham Lee, et al. Bridgedata v2: A dataset for robot learning at scale. arXiv
+preprint arXiv:2308.12952, 2023.
+[46] Lirui Wang, Yiyang Ling, Zhecheng Yuan, Mohit Shridhar, Chen Bao, Yuzhe Qin, Bailin Wang, Huazhe Xu, and
+Xiaolong Wang. GenSim: Generating robotic simulation tasks via large language models, 2023.
+[47] Yuxuan Wu, Lei Pan, Wenhua Wu, Guangming Wang, Yanzi Miao, Fan Xu, and Hesheng Wang. Rl-gsbridge: 3d
+gaussian splatting based real2sim2real method for robotic manipulation learning. In 2025 IEEE International
+Conference on Robotics and Automation (ICRA), pages 192–198. IEEE, 2025.
+[48] Fanbo Xiang, Yuzhe Qin, Kaichun Mo, Yikuan Xia, Hao Zhu, Fangchen Liu, Minghua Liu, Hanxiao Jiang,
+Yifu Yuan, He Wang, Li Yi, Angel X. Chang, Leonidas J. Guibas, and Hao Su. SAPIEN: A simulated part-
+based interactive environment. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR), 2020.
+[49] Charles Xu, Qiyang Li, Jianlan Luo, and Sergey Levine. Rldg: Robotic generalist policy distillation via reinforce-
+ment learning. ArXiv, abs/2412.09858, 2024. URL https://api.semanticscholar.org/CorpusID:274658369.
+28
+
+
+[50] Adina Yakefu, Bin Xie, Chongyang Xu, Enwen Zhang, Erjin Zhou, Fan Jia, Haitao Yang, Haoqiang Fan, Haowei
+Zhang, Hongyang Peng, et al. Robochallenge: Large-scale real-robot evaluation of embodied policies. arXiv
+preprint arXiv:2510.17950, 2025.
+[51] Seonghyeon Ye, Yunhao Ge, Kaiyuan Zheng, Shenyuan Gao, Sihyun Yu, George Kurian, Suneel Indupuru,
+You Liang Tan, Chuning Zhu, Jiannan Xiang, Ayaan Malik, Kyungmin Lee, et al. World action models are
+zero-shot policies. arXiv preprint arXiv:2602.15922, 2026.
+[52] Tianle Zhang, Zhihao Yuan, Dafeng Chi, Peidong Liu, Dongwei Li, Kejun Hu, Likui Zhang, Junnan Nie, Ziming
+Wei, Zengjue Chen, Yili Tang, Jiayi Li, Zhiyuan Xiang, Mingyang Li, Tianci Luo, Hanwen Wan, Ao Li, Linbo
+Zhai, Zhihao Zhan, Xiaodong Bai, Jiakun Cai, Peng Cao, Kangliang Chen, Siang Chen, Yixiang Dai, Shuai
+Di, Yicheng Gong, Chenguang Gui, Yucheng Guo, Peng Hao, Qingrong He, Haoyang Huang, Kunrui Huang,
+Zhixuan Huang, Shibo Jin, Yixiang Jin, Anson Li, Dongjiang Li, Jiawei Li, Ruodai Li, Yihang Li, Yuzhen Li,
+Jiaming Liang, Fangsheng Liu, Jing Long, Mingxi Luo, Xing Pan, Hui Shen, Xiaomeng Tian, Daming Wang, Song
+Wang, Junwu Xiong, Hang Xu, Wanting Xu, Zhengcheng Yu, He Zhang, Jiyao Zhang, Lin Zhao, Chen Zhou,
+Nan Duan, Yuzheng Zhuang, and Liang Lin. Joyai-ra 0.1: A foundation model for robotic autonomy, 2026. URL
+https://arxiv.org/abs/2604.20100.
+[53] Zeyu Zhang and Ziyuan Jiao. Ikdiffuser: a diffusion-based generative inverse kinematics solver for kinematic trees,
+2026. URL https://arxiv.org/abs/2506.13087.
+[54] Ruijie Zheng, Dantong Niu, Yuqi Xie, Jing Wang, Mengda Xu, Yunfan Jiang, Fernando Castañeda, Fengyuan Hu,
+You Liang Tan, Letian Fu, Trevor Darrell, Furong Huang, Yuke Zhu, Danfei Xu, and Linxi Fan. Egoscale: Scaling
+dexterous manipulation with diverse egocentric human data, 2026. URL https://arxiv.org/abs/2602.16710.
+29

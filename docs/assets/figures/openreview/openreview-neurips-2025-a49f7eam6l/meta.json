@@ -1,0 +1,246 @@
+{
+  "version": 2,
+  "extractor": "pymupdf-images",
+  "figures": [
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-001.webp",
+      "caption": "",
+      "page": 1,
+      "index": 1,
+      "width": 622,
+      "height": 500
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-002.webp",
+      "caption": "",
+      "page": 1,
+      "index": 2,
+      "width": 1420,
+      "height": 406
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-003.webp",
+      "caption": "",
+      "page": 1,
+      "index": 3,
+      "width": 552,
+      "height": 472
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-004.webp",
+      "caption": "",
+      "page": 1,
+      "index": 4,
+      "width": 552,
+      "height": 388
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-005.webp",
+      "caption": "",
+      "page": 1,
+      "index": 5,
+      "width": 552,
+      "height": 495
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-006.webp",
+      "caption": "",
+      "page": 1,
+      "index": 6,
+      "width": 552,
+      "height": 490
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-007.webp",
+      "caption": "",
+      "page": 1,
+      "index": 7,
+      "width": 1461,
+      "height": 922
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-008.webp",
+      "caption": "",
+      "page": 1,
+      "index": 8,
+      "width": 2205,
+      "height": 1299
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-009.webp",
+      "caption": "",
+      "page": 4,
+      "index": 9,
+      "width": 544,
+      "height": 245
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-010.webp",
+      "caption": "",
+      "page": 4,
+      "index": 10,
+      "width": 539,
+      "height": 483
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-011.webp",
+      "caption": "",
+      "page": 4,
+      "index": 11,
+      "width": 644,
+      "height": 357
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-012.webp",
+      "caption": "",
+      "page": 4,
+      "index": 12,
+      "width": 496,
+      "height": 831
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-013.webp",
+      "caption": "",
+      "page": 4,
+      "index": 13,
+      "width": 527,
+      "height": 511
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-014.webp",
+      "caption": "",
+      "page": 4,
+      "index": 14,
+      "width": 893,
+      "height": 245
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-015.webp",
+      "caption": "",
+      "page": 4,
+      "index": 15,
+      "width": 590,
+      "height": 245
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-016.webp",
+      "caption": "",
+      "page": 4,
+      "index": 16,
+      "width": 375,
+      "height": 1055
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-017.webp",
+      "caption": "",
+      "page": 4,
+      "index": 17,
+      "width": 386,
+      "height": 603
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-018.webp",
+      "caption": "",
+      "page": 4,
+      "index": 18,
+      "width": 800,
+      "height": 463
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-019.webp",
+      "caption": "",
+      "page": 4,
+      "index": 19,
+      "width": 822,
+      "height": 321
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-020.webp",
+      "caption": "",
+      "page": 6,
+      "index": 20,
+      "width": 813,
+      "height": 443
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-021.webp",
+      "caption": "",
+      "page": 6,
+      "index": 21,
+      "width": 2000,
+      "height": 1125
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-022.webp",
+      "caption": "",
+      "page": 6,
+      "index": 22,
+      "width": 1367,
+      "height": 1159
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-023.webp",
+      "caption": "",
+      "page": 6,
+      "index": 23,
+      "width": 400,
+      "height": 400
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-024.webp",
+      "caption": "",
+      "page": 6,
+      "index": 24,
+      "width": 364,
+      "height": 632
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-025.webp",
+      "caption": "",
+      "page": 6,
+      "index": 25,
+      "width": 354,
+      "height": 636
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-026.webp",
+      "caption": "",
+      "page": 6,
+      "index": 26,
+      "width": 343,
+      "height": 352
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-027.webp",
+      "caption": "",
+      "page": 6,
+      "index": 27,
+      "width": 314,
+      "height": 396
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-028.webp",
+      "caption": "",
+      "page": 6,
+      "index": 28,
+      "width": 813,
+      "height": 443
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-029.webp",
+      "caption": "",
+      "page": 6,
+      "index": 29,
+      "width": 812,
+      "height": 443
+    },
+    {
+      "url": "assets/figures/openreview/openreview-neurips-2025-a49f7eam6l/fig-030.webp",
+      "caption": "",
+      "page": 6,
+      "index": 30,
+      "width": 814,
+      "height": 438
+    }
+  ]
+}

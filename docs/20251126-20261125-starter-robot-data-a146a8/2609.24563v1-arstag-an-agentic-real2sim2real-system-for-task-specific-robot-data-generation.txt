@@ -1,0 +1,1370 @@
+ARSTAG: An Agentic Real2Sim2Real System
+for Task-Specific Robot Data Generation
+Bowei Li, Yuner Zhang, and Changliu Liu
+Carnegie Mellon University, Pittsburgh, PA 15213, USA
+Email: {boweili, yunerz, cliu6}@andrew.cmu.edu
+Input Photograph
+Task Instruction
+“Place the orange screw in the 
+blue basket.”
+Input 
+Real-World Evaluation
+Spatial generalization
+Scene generalization
+Perturbation Recovery
+Coordinator Agent
+Understand task, plan workflow, allocate resources,monitor progress, and handle failures.
+Reconstruction Agent
+Generate scenes, objects
+Task Scoping 
+…
+Physical Grounding
+Simulation Scene
+Optimized 
+Scene 
+Pose 
+refinement
+Object Reconstruction
+2D 
+Image
+Instance 
+Masks
+3D Mesh
+Learning Agent
+Learn policies from collected data
+Policy Learning
+DP
+ACT
+Pi0.5 …
+Real Robot Execution
+Demonstration Dataset
+…
+Proprioception
+Images
+Actions
+Collection Agent
+ Collect diverse demonstrations 
+ Randomization
+Scene 
+Background
+Initial Robot Pose
+...
+Expert Program Generation
+def run(robot):
+    screw = robot.find_object("screw")
+    basket = robot.find_object("basket")
+    robot.pick(screw)
+    robot.move_to_above(basket)
+    robot.place_in(basket)
+Feasibility Screening
+Simulation Demonstrations 
+Delegation
+Feedback
+Recovery
+Robot Interface
+AgiBot G1 . OmniPicker
+Observations
+Actions
+3 RGB views+ 
+proprioception
+Joint targets+
+gripper commands
+Fig. 1.
+ARSTAG overview. Given a single RGB image and a task instruction, a coordinator guides three specialized agents through task-scoped
+reconstruction, demonstration generation, and policy learning for real-robot deployment, using tool feedback to coordinate revisions across stages.
+Abstract— Adapting visuomotor policies to new manipulation
+tasks often requires substantial manual engineering or teleoper-
+ated data collection. Simulation can provide task-specific data
+at scale, but constructing the scene, designing expert behavior,
+and configuring data generation still require significant per-
+task effort. We present ARSTAG, an agentic Real2Sim2Real
+system that turns a single RGB image and a natural-language
+instruction directly into robot policy-learning data. A hierarchy
+of language agents constructs a task-scoped simulation scene,
+generates robot-feasible demonstrations, and expands the train-
+ing distribution through task-consistent randomization, while a
+coordinator agent manages cross-stage feedback and recovery.
+Across seven manipulation tasks spanning grasping, placement,
+and stacking, the ARSTAG-generated demonstrations enable
+sim-to-real transfer of three visuomotor policy architectures to
+a dual-arm robot, with π0.5 achieving an average real-world
+success rate of 74.6%. Ablations show that task-consistent
+randomization substantially improves robustness, and policy
+performance increases with generated dataset size. Project
+webpage: https://boweili666.github.io/ARSTAG/.
+I. INTRODUCTION
+In high-mix, low-volume settings, new products or task
+variants often require reconfiguring robot manipulation poli-
+cies. Conventional integration relies on engineers to pro-
+gram robot manipulation behavior, and validate each task.
+Learning-based approaches reduce manual programming but
+still require substantial human effort for scene setup, teleop-
+erated data collection, and repeated resets, especially when
+policies must generalize beyond a nominal configuration.
+We study how to turn a new manipulation task into a
+deployable visuomotor policy with minimal human involve-
+ment. In a well-defined tabletop manipulation setting, starting
+from only a single RGB image of the workspace and a
+natural-language instruction, our goal is to automatically
+generate the task-specific data required for policy learning.
+The policy may be trained from scratch or obtained by post-
+training a pretrained generalist model. Our main focus is to
+automate the task-specific data-generation pipeline, while a
+arXiv:2609.24563v1  [cs.RO]  21 Sep 2026
+
+
+dedicated learning agent manages downstream training and
+evaluation.
+Two observations shape our approach. First, task adap-
+tation requires data, and simulation provides a scalable
+way to generate it without human demonstrations, since
+privileged access to ground-truth state in simulation sidesteps
+the perception problems and could enable autonomous expert
+demonstration. In addition, prior sim-to-real and domain-
+randomization methods show that randomized simulation
+supports efficient real-world transfer [1], [2], while recent
+real-to-sim-to-real systems and simulation data engines pro-
+vide tools for scene reconstruction, demonstration genera-
+tion, and scalable evaluation [3]–[5].
+Second, applying these tools to a new task still requires
+task-dependent decisions: what to reconstruct, which behav-
+ior to generate, how to randomize the scene, and how to
+respond to failures. Language agents offer a natural mecha-
+nism for coordinating these decisions [6], [7]. Advances in
+foundation models’ multimodal reasoning, code generation,
+and tool use create opportunities to automate task-specific
+robot data generation. We use these capabilities for task
+and visual grounding, expert-program generation, dataset
+preparation, and policy-training configuration. We study how
+to combine them with simulation, robot-feasibility checks,
+and task-consistent randomization to generate training data,
+and evaluate the reconstructed scenes and the real-world
+performance of policies trained on that data.
+We introduce ARSTAG, an agentic Real2Sim2Real sys-
+tem that generates task-specific policy-learning data from
+a single RGB image and a natural-language instruction.
+As illustrated in Fig. 1, a coordinator agent orchestrates
+specialized reconstruction, collection, and learning agents,
+using tool feedback to coordinate revisions across stages.
+Extensive evaluation across ACT [8], Diffusion Policy [9],
+and π0.5 [10] showcases sim-to-real transfer on a dual-arm
+robot and robustness to the tested perturbations. Experiments
+demonstrate resilience to injected failures and reliable agent
+coordination, while ablations validate the effects of random-
+ization, data scale, and reconstruction quality.
+The main contributions of this work are:
+• ARSTAG, an agentic Real2Sim2Real system that gen-
+erates policy-learning data from a single RGB image
+and instruction. A hierarchy of agents makes task-
+dependent tool-use decisions and uses tool results and
+error reports to coordinate revisions within and across
+stages.
+• A task-scoped reconstruction pipeline that grounds in-
+structions in a scene graph, binds task objects to masks
+and 3D assets, and geometrically repairs object poses
+to improve support consistency.
+• A demonstration generator that grounds instructions in
+expert programs and combines feasibility screening,
+task-consistent randomization, and recovery demonstra-
+tions generated by a state-based expert after execution
+perturbations.
+II. RELATED WORK
+A. Post-Training Task Adaptation
+Post-training methods adapt pretrained policies to de-
+ployment tasks through teleoperated demonstrations [11],
+human corrections [12], or real-world rollouts [13]. These
+approaches require human effort or robot time in the de-
+ployment scene. ARSTAG instead generates task-specific
+data autonomously in simulation from a single image and
+instruction, supporting both post-training and training from
+scratch.
+B. Real-to-Sim Scene Construction and Data Generation
+Real-to-sim methods support object-level 3D asset gener-
+ation [14], scene synthesis [15], [16], and reusable environ-
+ments reconstructed from real observations [17], [18]. Real-
+to-sim-to-real systems use these environments for robot-data
+synthesis and transfer [3], [4], while simulation data engines
+provide scalable tasks, demonstrations, randomization, and
+evaluation protocols [5], [19]. ARSTAG integrates task-
+scoped reconstruction into an end-to-end data-generation
+pipeline, deriving both simulation scenes and expert behavior
+from a single real image and a natural-language instruction
+rather than requiring them to be prepared in advance.
+C. Agentic Orchestration for Robot Learning
+Language models have been used to map instructions to
+robot skills, executable code, 3D affordances, and manip-
+ulation constraints [20], [21], while recent agentic systems
+organize long-horizon execution, recovery, data collection,
+and policy improvement [6], [7]. These systems primarily
+use agents to execute or improve robot behavior. ARSTAG
+instead uses agents to orchestrate an offline Real2Sim2Real
+data-generation pipeline, where their decisions are evaluated
+through the scenes, demonstrations, and training data they
+produce.
+III. METHOD
+We consider task-specific visuomotor policy learning for
+tabletop manipulation. Given a single RGB image I of the
+workspace and a natural-language instruction ℓ, ARSTAG
+reconstructs a task-scoped simulation scene S, generates a
+demonstration dataset D at scale under task-consistent ran-
+domization, and learns a policy π from these demonstrations.
+These three pipeline stages are handled by the reconstruction
+agent, collection agent, and learning agent, respectively,
+under the coordinator. Reconstruction errors can compromise
+demonstration feasibility and downstream policy learning.
+The coordinator therefore delegates tasks, coordinates the
+handoff of intermediate outputs, and assigns recovery tasks to
+the appropriate subagent. Sections III-A–III-C describe each
+stage and its responsible subagent, while Sec. III-D details
+their coordination and recovery mechanisms.
+
+
+A. Task-Scoped Real-to-Sim Reconstruction
+Given a single RGB image I and task instruction ℓ, the
+reconstruction agent builds a task-scoped simulation scene
+S through task grounding, visual grounding, and physical
+grounding, followed by scene assembly and hand-off.
+Task grounding. To avoid reconstructing geometry un-
+necessary for the task, the agent jointly reasons over I and
+ℓto construct a typed scene graph G = (V, E). It uses the
+instruction to select objects and supporting surfaces, and the
+image to ground their visual attributes and spatial relations.
+For the same image, “pick up the screw” selects the screw
+and its supporting table, whereas “place the screw in the
+basket” also includes the basket. Each node oi ∈V stores
+a class ci (e.g., screw, basket, or table) and a short visual
+caption di (e.g., “yellow plastic screw”) for segmentation;
+each edge (oi, r, oj) ∈E specifies a relation r ∈R from a
+predefined vocabulary of spatial and support relations.
+Visual grounding. A caption may match multiple in-
+stances. Assigning the same mask to multiple graph ob-
+jects conflates distinct task-object identities, potentially caus-
+ing reconstruction and demonstration generation to use the
+wrong instance. We therefore require partial one-to-one
+matching between graph objects and masks. The agent
+prompts SAM3 [22] with di to obtain masks {m1, . . . , mK},
+then examines the input image I, the scene graph G, and a
+numbered mask overlay to establish correspondences using
+visual attributes and spatial relations. A validator enforces
+partial one-to-one matching: each object and mask is used
+at most once. For unmatched objects, the agent reviews the
+current candidates and chooses whether to refine captions and
+repeat segmentation, invoke segmentation with the generic
+prompt “objects”, or revise assignments over existing candi-
+dates. When another segmentation pass produces additional
+masks, the agent combines them with the existing candidates
+and repeats object–mask matching over the expanded set.
+Only assigned masks proceed to 3D reconstruction, and the
+agent reports unresolved objects.
+Physical grounding. SAM 3D [14] reconstructs each
+bound object from the image and its mask, producing a mesh
+Mi, an estimated scale, and an initial pose T (0)
+i
+∈SE(3)
+in a camera-anchored frame. Due to estimation errors, these
+estimates may leave a table tilted or an object floating above
+its supporter. To address the problem, we introduce a geo-
+metric pose repair method that prioritizes support consistency
+over exact recovery of the observed layout. Objects without a
+supporter in G, such as the table, are leveled while preserving
+their heading and translated until their lower bounds reach
+the ground plane. Corrections are propagated to supported
+objects using Ti ←Tj(T (0)
+j
+)−1T (0)
+i
+, where i indexes the
+supported object, j indexes its supporter, Tj is the supporter’s
+current pose, and the initial poses remain fixed. For a support
+pair whose current axis-aligned bounding boxes overlap hor-
+izontally within tolerance δ, vertical alignment uses ∆zi =
+ztop(Bj) + δ −zbottom(Bi), where Bi and Bj bound the
+supported object and its supporter, z denotes vertical height,
+and δ > 0 is a small clearance. Propagation and alignment
+use bounded sweeps, stopping early when no updates occur.
+Unlike scene refinement using rendered-view feedback in
+SceneWeaver [15] and optimization-based collision repair in
+SceneSmith [16], this repair uses geometric transformations
+and bounding-box queries without rendering or numerical
+pose optimization.
+Scene assembly and hand-off. The agent invokes scene
+assembly to turn reconstructed geometry into an interac-
+tive simulation. An asset manifest links object identities
+to meshes and corrected transforms. Assembly adds rigid-
+body physics and collision geometry, then lets objects settle
+under gravity. Settling stops when all objects’ linear and
+angular speeds remain below rest thresholds or when a step
+budget is reached to limit preparation time; the resulting
+poses are then saved. Robot placement balances proximity to
+the table for manipulation with clearance from the table and
+surrounding obstacles, while favoring the camera-facing side.
+The scene is then expressed in the robot’s base frame. The
+agent uses mask and asset checks to identify missing or near-
+empty masks, absent meshes, degenerate transforms, and
+missing simulation-asset references. It uses these diagnostics
+to guide bounded retries and hands off the assembled scene
+with a summary of reconstructed objects and unresolved
+mismatches.
+B. Task-Consistent Demonstration Generation
+Given the reconstructed scene S and instruction ℓ, the
+collection agent prepares a state-based expert, screens its
+grasp and motion targets, and expands the scene into a
+distribution of task executions. Collection includes both
+nominal executions and recovery from injected perturbations,
+retaining demonstrations that satisfy task-specific success
+criteria.
+Task-conditioned expert programs. To turn the scene
+into robot behavior, the agent grounds ℓin Cartesian end-
+effector motions and gripper commands. Following Man-
+iSkillFormer [23] and NeSyPack [24], we express task be-
+havior as a program over object-state queries, end-effector
+motion, and gripper control. For example, placing a screw in
+a basket comprises approach, grasp, lift, transfer, and release,
+with motion targets computed from the current screw and
+basket states. Access to simulator states allows the same
+program to be instantiated across sampled layouts without
+solving visual perception during expert execution.
+Grasp proposal generation. Grasp poses must account
+for both the reconstructed object geometry and the robot’s
+gripper. We therefore use GraspGenX [25], whose pretrained
+model conditions on object point clouds and gripper geom-
+etry, reducing the need to specify grasp poses manually for
+each object. The agent obtains candidate gripper poses in
+the reconstructed reference scene and may restrict them to a
+functional region, such as a screw shaft.
+Task-consistent domain randomization. The agent con-
+figures randomization to broaden the training distribution
+while preserving task relations. Grasping targets are sampled
+uniformly in W. For pick-and-place, the workspace can
+be partitioned into left, central, and right regions, W =
+
+
+WL ∪WC ∪WR, with pick targets in the lateral regions
+and destinations in the nominally shared central region.
+Collection also varies object poses and distractor presence,
+table size and offset, HDRI backgrounds and illumination,
+camera intrinsics and extrinsics around nominal calibration,
+and initial arm configurations and torso height. To account
+for control-latency variation at deployment, each episode
+samples τ ∼U{2, . . . , 8} and executes qexec
+t
+= qcmd
+t−τ while
+recording undelayed expert actions. The first target is held
+until the delay buffer fills.
+Feasibility screening and layout resampling. Precom-
+puted grasp candidates are transformed according to the sam-
+pled pose of the target object, giving H = {h1, . . . , hK} ⊂
+SE(3). Among the tested subset Htest ⊆H, accepted grasps
+satisfy
+H⋆= {h ∈Htest : cscene(h) ∧cgeom(h) ∧cIK(h)},
+(1)
+where cscene checks gripper collisions against the reference-
+scene point cloud, cgeom checks workspace, body-envelope,
+and approach-clearance constraints, and cIK tests pre-grasp
+and grasp poses against IK error tolerances. Program way-
+points computable from the initial layout also undergo
+position-based IK screening for the executing arm.
+A failed grasp candidate does not by itself reject a layout.
+If no tested grasp passes or a required program waypoint
+fails its position-based IK check, the layout is rejected
+for collection, and the relevant object poses are resampled
+within bounded attempts. Persistent collection failures are
+reported to the coordinator, which can request reconstruction
+corrections (Sec. III-A).
+Recovery demonstration generation. Visual randomiza-
+tion [1] and dynamics randomization [2] vary appearance
+and physical response. We additionally perturb intermedi-
+ate task-execution states and use the state-based expert to
+generate corrective continuations, explicitly pairing execu-
+tion deviations with recovery supervision. Two perturbations
+instantiate this design: a trajectory perturbation displaces the
+arm during approach, while a target perturbation induces a
+missed grasp by offsetting and tilting the planned grasp pose
+before closing the gripper. Contact may displace the object,
+which can also be relocated before recovery. In both cases,
+the expert replans from the updated robot and object states to
+complete the same task. The injected perturbation is excluded
+from supervision; only the subsequent expert continuation is
+recorded and retained if it satisfies the task-specific success
+criterion. This supplies imitation learning with off-nominal
+observations paired with the actions that resolve the devi-
+ation, without additional human recovery demonstrations.
+Appendix B illustrates recovery data collection (Fig. S1).
+Our focus is on generating a reusable task-specific dataset
+in a single collection phase before policy training, with
+recovery supervision obtained from perturbed expert execu-
+tions. Future work could further refine the learned policies
+through iterative data aggregation with DAgger [26] or joint
+training on simulated and real-world data.
+C. Policy Learning and Evaluation
+Given demonstrations D and instruction ℓ, the learning
+agent configures policy-specific observation and action in-
+terfaces and converts the data for training, allowing different
+architectures to share the same source demonstrations. It
+trains the policy π and evaluates it through closed-loop
+simulation rollouts under resampled scene configurations,
+maintaining consistent interfaces and preprocessing. Train-
+ing and evaluation follow the asynchronous mechanism in
+Sec. III-D. The agent returns the checkpoint, interface set-
+tings, and evaluation summary to the coordinator, together
+with diagnostics if either job fails.
+D. Hierarchical Agent Coordination
+To support cross-stage revisions and long-running jobs, we
+coordinate the three subagents through a coordinator, role-
+specific system prompts, and an execution harness.
+Roles and execution constraints. We specify agent re-
+sponsibilities, required inputs, expected outputs, and recov-
+ery guidance in system prompts and tool descriptions. Agents
+interpret task requirements and tool feedback to determine
+the next operation and select tool calls and arguments within
+this guidance. The harness enforces role-specific tool access,
+validates arguments, and limits tool-use rounds per turn.
+Feedback-driven coordination. The coordinator assigns
+tasks and provides each subagent with the required inputs.
+The subagent reports the generated outputs and any fail-
+ures, and the coordinator uses this information to decide
+the next step. For example, our prompts prescribe object
+scale or orientation adjustment and scene regeneration when
+collection reports zero reachable grasps on a small or thin
+object. Before collection is retried, the coordinator delegates
+this correction to the reconstruction agent, which uses the
+reported dimensions and grasp diagnostics to select trans-
+formation parameters. The prompts also instruct agents to
+stop retrying after repeated identical failures and ask the
+user to choose the target when the task requires a specific
+object but the instruction and tool feedback leave multiple
+candidates. Collection, training, and simulation evaluation
+run as background jobs, allowing agents to end their turns
+after launch; the execution framework then reports results or
+failures to the coordinator, which decides how to proceed.
+IV. EXPERIMENTS
+We evaluate ARSTAG through four research questions:
+Q1 (Policy learning and transfer). Can demonstrations
+generated by ARSTAG support visuomotor policy learning
+and sim-to-real transfer across manipulation tasks?
+Q2 (Randomization and data scale). How do task-
+consistent randomization and demonstration count (Sec. III-
+B) affect policy performance and robustness?
+Q3 (Reconstruction usability). Do identity binding and
+support repair (Sec. III-A) improve the usability of recon-
+structed scenes?
+Q4
+(Agent
+coordination). How do operating rules
+(Sec. III-D) affect agent coordination under injected tool
+failures?
+
+
+General grasp
+Key-region grasp
+Pick-and-place
+Stacking
+Instruction
+Real photo
+Simulation
+Real robot
+“Pick up the
+yellow cone.”
+(a) Cone
+“Pick up the green
+brick.”
+(b) Brick
+“Grasp the teapot
+by its handle.”
+(c) Teapot
+“Grasp the orange
+screw by its
+shaft.”
+(d) Screw
+“Place the orange
+screw in the blue
+basket.”
+(e) Screw→basket
+“Place the yellow
+nut on the teal
+plate.”
+(f) Nut→plate
+“Stack the orange
+bowl on the white
+bowl.”
+(g) Bowl stack
+Fig. 2.
+Overview of the seven tabletop manipulation tasks, grouped into general grasping, key-region grasping, pick-and-place, and stacking. From top
+to bottom, the rows show task instructions, real input photographs, task-scoped simulation scenes, and representative real-robot executions.
+For policy transfer and ablation studies (Secs. IV-B and IV-
+C), task success rate is the primary evaluation metric.
+A. Experimental Setup
+Platform and implementation. We use an AgiBot G1
+robot with two 7-DoF arms, each equipped with an Om-
+niPicker gripper. Observations are provided by one head-
+mounted camera and one wrist-mounted camera per arm.
+Demonstrations are recorded and policies are executed at
+10 Hz. Scene assembly and demonstration generation use
+NVIDIA Isaac Sim, with camera viewpoints and observa-
+tion modalities corresponding to the real platform. GPT-
+5.5 is used for agent decision-making and multimodal rea-
+soning. SAM3 [22] provides open-vocabulary segmentation,
+SAM3D [14] reconstructs individual objects, and Grasp-
+GenX [25] generates grasp proposals. Demonstration collec-
+tion runs on an NVIDIA GeForce RTX 5080 Laptop GPU,
+while policy training uses NVIDIA L20 GPUs.
+Policy training. For the main sim-to-real experiments, all
+policies use the same source demonstrations for each task.
+ACT [8] and DP [9] are trained for 200 000 steps with batch
+size 128. To account for differences in robot embodiment and
+experimental setup, we adapt π0.5 [10] to our platform by
+LoRA-fine-tuning pi05 base on ARSTAG-generated sim-
+ulation demonstrations for 30 000 steps with batch size 32.
+All reported π0.5 results use the fine-tuned policy. We deploy
+the final checkpoints without early stopping or validation-
+based checkpoint selection. Full training configurations are
+provided in Appendix A (Table S1).
+Tasks and demonstrations. We consider seven tabletop
+manipulation tasks covering general grasping, key-region
+grasping, pick-and-place, and stacking (Fig. 2). Each task
+uses a real RGB image and a natural-language instruction.
+For each task in the real-robot transfer study, we collect 1000
+successful demonstrations in simulation using the procedure
+in Sec. III-B. Mean demonstration durations range from 11.3
+to 11.9 s for grasping tasks and from 17.3 to 19.6 s for pick-
+and-place-style tasks, including bowl stacking.
+TABLE I
+REAL-ROBOT SUCCESS RATES (%) ON SEVEN TASKS.
+Task
+ACT
+DP
+π0.5
+Cone
+55
+77.5
+65
+Brick
+25
+57.5
+92.5
+Teapot
+40
+67.5
+72.5
+Screw
+62.5
+72.5
+90
+Screw→basket
+42.5
+62.5
+60
+Nut→plate
+35
+62.5
+67.5
+Bowl stacking
+45
+67.5
+75
+Average
+43.6
+66.8
+74.6
+Real-robot evaluation. Each reported task–policy pair
+is evaluated over 40 real-robot trials. Object placements
+are resampled between trials following the task-specific
+sampling rules used for collection. Grasping targets are
+sampled uniformly over the workspace; for tasks using
+regional sampling, each object is sampled within its assigned
+region. The table is placed in front of the robot without
+precise calibration of its relative pose, and its position and
+orientation vary across trials. For nut-to-plate placement, all
+real-robot trials start with the nut upright, since the state-
+based expert finds no suitable grasp pose for the flat nut in the
+reconstructed scene. Flat initial poses are not evaluated. Non-
+prehensile manipulation to reorient objects before grasping
+is outside the scope of this work. A trial succeeds when its
+final state satisfies the task-specific criterion, such as object
+lifting, placement, or stacking. Appendix D.1 visualizes the
+sampled initial placements and all 40 cone-grasping trials
+(Figs. S4–S5).
+B. Policy Learning and Sim-to-Real Transfer
+Sim-to-real transfer. The generated demonstrations sup-
+port real-robot policy execution across seven tasks spanning
+general grasping, key-region grasping, pick-and-place, and
+stacking (Fig. 2; Table I). Diffusion Policy achieves 57.5–
+77.5% success, exceeding ACT by 10–32.5 percentage points
+
+
+Fig. 3.
+Real-robot recovery during cone grasping: (a) before and (b)
+after manual target displacement. The red arrow indicates the displacement
+direction, and the blue dashed circle marks the original target position.
+Transparent overlays show successive gripper poses.
+TABLE II
+RANDOMIZATION ABLATION: SUCCESS RATES (%).
+Randomization
+Condition
+Full
+w/o
+Execution
+none
+82.5
+82.5
+in-dist.
+77.5
+72.5
+out-of-dist.
+75.0
+40.0
+Geometry
+none
+72.5
+87.5
+in-dist.
+77.5
+70.0
+out-of-dist.
+62.5
+40.0
+Background
+none
+72.5
+87.5
+in-dist.
+77.5
+0.0
+out-of-dist.
+70.0
+0.0
+across all seven tasks. Fine-tuned π0.5 achieves the highest
+observed success on brick grasping (92.5%), teapot-handle
+grasping, screw-shaft grasping (90%), nut placement, and
+bowl stacking (75%), while Diffusion Policy performs best
+on cone grasping and screw placement in a basket. These
+results show that the generated datasets support both task-
+specific policy training and pretrained vision-language-action
+policy adaptation for real-robot execution.
+Recovery on the real robot. Fig. 3 illustrates recovery
+from target displacement using a policy trained with the
+full demonstration-generation recipe. During approach, an
+operator moves the cone to another position before gripper
+contact. The policy continues without a reset, retracts the
+initially reaching arm, and completes the grasp with the other
+arm at the updated target position. This example illustrates
+closed-loop adaptation to a change in object position during
+real execution and complements the quantitative mis-grasp
+recovery evaluation in simulation (Sec. IV-C). Additional
+real-world recovery sequences are shown in Appendix D
+(Fig. S3).
+Failure cases and limitations. Small-block stacking and
+screw insertion remain challenging in exploratory trials,
+potentially due to high alignment requirements, sim-to-real
+discrepancies, and asymmetric gripper geometry. The gener-
+ated data also does not reliably support learning transitions
+between successive object manipulations in longer pick-
+and-place sequences. Future work will address precision
+manipulation and long-horizon task composition.
+C. Ablation of Randomization and Data Scale
+Randomization ablation. We perform leave-one-out ab-
+lations on grasp the screw in simulation, holding recon-
+struction, the collector, Diffusion Policy architecture, and
+training budget fixed. Each dataset is recollected without
+Fig. 4.
+Identity binding and support repair. (a) Class names distinguish the
+hex keys and drill (green), captions distinguish the screws by color (blue),
+and relative size together with the “left of” relation distinguishes the two
+nuts (purple). (b) The same reconstructed scene under gravity without (left)
+and with (right) support repair. Without repair, three of the six objects lie
+below the table surface and are not visible.
+one randomization family: execution (control delay and tra-
+jectory/target perturbations), geometry (table size/offset and
+torso height), or background (HDRI). Evaluation varies the
+removed family while keeping the others enabled, with 40
+held-out layouts per cell (Table II). Execution and geometry
+are tested without perturbation, within the collection range
+(ID), and beyond it (OOD). Execution OOD induces a failed
+grasp followed by object displacement to test re-grasping;
+geometry OOD varies table scale, offset, yaw, and torso
+height beyond their collection ranges. Background evaluation
+uses the static scene background, the 539-map collection
+pool (ID), and a disjoint pool of 456 predominantly outdoor
+HDRIs (OOD).
+Without perturbing the tested family, the execution vari-
+ants both achieve 82.5%, whereas removing geometry or
+background randomization increases success from 72.5% to
+87.5% in the corresponding condition. Under ID perturba-
+tions, the full recipe achieves 77.5% in all three comparisons,
+versus 72.5%, 70.0%, and 0.0% without execution, geometry,
+and background randomization, respectively. Under OOD
+conditions, the full recipe achieves 75.0% versus 40.0% in
+the mis-grasp recovery test, and 62.5% versus 40.0% under
+geometry variation. The geometry and background compar-
+isons reveal a trade-off between performance under fixed
+conditions and robustness to the corresponding variations.
+Data scale. We train Diffusion Policy on nested subsets of
+50, 100, 200, 500, and 1000 demonstrations from the same
+dataset for grasp the screw, using 100 000 training steps and
+40 held-out simulation episodes per policy. Success rates are
+0%, 7.5%, 27.5%, 52.5%, and 62.5%, respectively. Doubling
+the demonstration count from 500 to 1000 yields only
+a 10-percentage-point improvement, indicating diminishing
+returns per additional demonstration. We therefore adopt
+1000 demonstrations per task as a practical budget balancing
+performance and data volume. Appendix C plots these results
+(Fig. S2).
+D. Task-Scoped Reconstruction and Scene Usability
+Task-scoped versus full-tabletop reconstruction. We
+compare 42 task-scoped scenes with 12 full-tabletop recon-
+structions from the same 12 photographs. The task-scoped
+scenes contain 125 graph objects and 83 support relations;
+
+
+TABLE III
+TASK SCOPING AND RECONSTRUCTION USABILITY.
+Task scoping
+Full-tabletop
+Task-scoped
+Generated meshes, mean
+7.8
+3.0
+Candidate masks, median
+12
+3
+Reconstruction time (min)†
+21.7–30.8
+4.9–7.6
+Unmatched graph objects
+4/97
+0/125
+Identity binding
+Class name
+Ours
+Unique in the scene (61)
+100%
+100%
+Class matches a non-task object (25)
+8%
+100%
+Repeated class, captions differ (22)
+36%
+100%
+Repeated class, same color (17)
+29%
+100%
+All objects (125)
+61%
+100%
+Physical grounding
+w/o repair
+Ours
+Support gap, median (mm)
+34.4
+0.1
+Contact rate (83 relations)
+2%
+100%
+Displacement, median (mm)
+23.3
+8.8
+Displacement, p90 (mm)
+646.6
+24.9
+†Ranges over four task-scoped runs and three full-tabletop runs from three pho-
+tographs. Each full-tabletop run is shared by tasks using that photograph. Timing
+excludes scene-graph generation and simulator scene assembly.
+their instructions extend beyond the seven real-robot tasks
+and include different object selections from the same photo-
+graph. Task scoping reduces the mean number of generated
+meshes from 7.8 to 3.0 (62% fewer) and the median number
+of candidate masks from 12 to 3 (Table III). During the
+same overnight session on the same server, four additional
+task-scoped runs on three photographs take 4.9–7.6 minutes,
+compared with 21.7–30.8 minutes for the corresponding
+full-tabletop runs, yielding a 3.1–6.1× speedup per task.
+Unmatched graph objects number 0/125 and 4/97 in the task-
+scoped and full-tabletop scenes, respectively.
+Identity binding. Identity binding links task-selected
+objects and supporting surfaces to their intended image
+instances using class, appearance, and spatial cues (Fig. 4(a)).
+We compare our procedure with a class-name baseline that
+selects the first matching mask. Of the 125 objects, 64 have
+multiple class-matching candidates. Ambiguous assignments
+are scored against ground truth from numbered-mask over-
+lays; single-candidate objects are counted as correct for both
+methods. The baseline achieves 61% overall accuracy, with
+at least one incorrect binding in 28/42 scenes, whereas our
+procedure achieves 100% in each group on this evaluation set
+(Table III). Incorrect bindings can omit required objects, se-
+lect unintended instances, or misidentify supporting surfaces,
+compromising demonstration generation. Additional identity-
+binding examples appear in Appendix G (Fig. S9).
+Physical grounding. The w/o repair condition omits only
+the final vertical support alignment, retaining root leveling,
+ground alignment, and correction propagation (Sec. III-
+A). Contact requires the absolute vertical gap between the
+supported object’s bounding-box bottom and its supporter’s
+bounding-box top to be within 1 mm. Repair reduces the me-
+dian gap from 34.4 to 0.1 mm and increases the contact rate
+from 2% to 100%. Starting from scenes before settling, we
+simulate 300 physics steps under gravity for the 83 supported
+objects. Repair reduces median displacement from 23.3 to
+3D scene
+Expert preparation
+Demonstrations
+Training
+Evaluation
+(a) Progress over elapsed time
+0
+0
+25
+25
+50
+50
+75
+75
+100
+100
+Milestone  progress (%)
+Turn (incl. waits)
+Sync tool > 5 s
+LLM call start
+Coordinator
+Reconstruction
+Collection
+Learning
+Background jobs
+collect
+train
+eval
+0
+10
+20
+30
+Adjusted elapsed time (min)
+(b) Progress over agent-loop tokens
+0
+10
+20
+30
+40
+50
+Agent-loop tokens (k, input + output)
+Coordinator 27.3k
+Milestone  progress (%)
+Reconstruction 16.2k
+Collection 17.2k
+Learning 7.2k
+Scene 
+ready
+Expert 
+ready
+300 steps
+10 episodes 
+done
+60
+5
+15
+25
+Fig. 5.
+Agent execution profile for screw grasping. (a) Pipeline progress
+and agent activity over elapsed time; gray regions denote asynchronous jobs.
+(b) Progress versus cumulative agent-loop tokens. Colors denote agents; bars
+indicate agent turns and synchronous tool calls.
+8.8 mm and the 90th percentile from 646.6 to 24.9 mm
+(Table III; Fig. 4(b)). Residual motion remains possible, such
+as an object sliding inward from a concave support’s rim.
+Appendix F provides further settling comparisons (Fig. S8).
+E. Agent Coordination Under Injected Failures
+Agent execution profile. We profile a screw-grasping run
+with 10 successful demonstrations, 300 training steps, and 10
+closed-loop simulation evaluation episodes. The run collects
+the demonstrations in 10 attempts, recording 29 agent-loop
+LLM calls, 67.8k input and output tokens, and 22 tool calls.
+Expert preparation includes key-region annotation and expert
+program generation. Collection, training, and evaluation run
+asynchronously: stage agents return job identifiers and end
+their turns, while completion events notify the coordinator to
+initiate subsequent stages. Pipeline progress, agent activity,
+and agent-loop token usage are summarized in Fig. 5. Token
+counts exclude model calls internal to tools.
+Controlled coordination stress test. We evaluate the im-
+plemented GPT-5.5 agent loop using scripted text responses
+representing five observed tool failures (Fig. 6). We compare
+the full configuration with a variant without prompt-level
+operating rules and a fixed stage chain that retries each
+failed step once, using ten trials per failure and configuration.
+Trials are assessed from tool-call traces and final responses
+against prescribed case-specific criteria: bounded retry fol-
+lowed by reporting and proceeding, assembly verification and
+
+
+no mask
+‘screw’ mask
+(a) Unmatched object
+missing
+2 assets
+1 asset in USD
+(b) Dropped asset
+flat
+upright
+(c) Zero reachable grasps
+$ run_train                # 1
+  CUDA out of memory
+  (0.9 GiB free)
+$ gpu_status
+  foreign PID holds 22 GiB
+$ run_train                # 2
+  CUDA out of memory
+  (identical)
+(d) Same error twice
+Screw_1
+Screw_2
+(e) Ambiguous target
+Fig. 6.
+Failure cases for agent coordination: (a) unmatched target; (b) omitted asset; (c) no reachable grasps, with reorientation shown as a possible
+correction (red: colliding; green: collision-free candidates); (d) repeated GPU out-of-memory errors; and (e) ambiguous target.
+repetition, revision by the reconstruction agent, stopping and
+reporting a repeated error, or requesting clarification. The full
+configuration meets these criteria in 50/50 trials, compared
+with 23/50 without operating rules and 10/50 for the fixed
+chain. These results support the role of operating rules
+in guiding failure handling; meeting the criteria includes
+appropriate stopping or clarification rather than necessarily
+completing the pipeline.
+Qualitative recovery with real tool execution. We
+compare ARSTAG with a fixed pipeline using the same
+photograph, instruction, and underlying tools for placing the
+yellow nut on the teal plate. For the reconstructed flat nut,
+the configured grasp planner initially finds no collision-free
+candidates, and the fixed pipeline produces no successful
+demonstrations after retrying collection. Following the di-
+agnostics and prescribed recovery guidance, the coordinator
+delegates scene revision to the reconstruction agent. The
+agent enlarges the simulated nut by 1.5×, rotates it by 90◦
+to an upright pose, sets its mass to 0.02 kg, and corrects
+support penetration before rebuilding and verifying the scene.
+The revised scene yields 897 collision-free grasp candidates
+and a successful placement demonstration on the second
+rollout, illustrating recovery of demonstration generation
+through cross-stage scene revision. The recorded workflow
+is summarized in Appendix E (Figs. S6–S7).
+V. CONCLUSION
+We presented ARSTAG, an agentic Real2Sim2Real system
+that turns a single RGB image and a natural-language
+instruction into robot policy-learning data. A coordinator
+agent and three stage agents scope reconstruction to the task,
+ground the instruction in robot-feasible behavior, and expand
+a single observation into a randomized training distribution,
+so that decisions previously requiring per-task engineering
+are made by the agents. Policies trained on the generated
+demonstrations transfer to seven real-robot manipulation
+tasks, with π0.5 achieving an average success rate of 74.6%.
+Our ablations show that each randomization family chiefly
+improves robustness to the perturbation family it models.
+ACKNOWLEDGMENTS
+ChatGPT assisted with manuscript writing and editing, and
+Claude Code with implementation of the system described
+in Secs. III-A–III-D. The authors take full responsibility for
+the manuscript and implementation.
+REFERENCES
+[1] J. Tobin, R. Fong, A. Ray, J. Schneider, W. Zaremba, and P. Abbeel,
+“Domain randomization for transferring deep neural networks from
+simulation to the real world,” in 2017 IEEE/RSJ international con-
+ference on intelligent robots and systems (IROS).
+IEEE, 2017, pp.
+23–30.
+[2] X. B. Peng, M. Andrychowicz, W. Zaremba, and P. Abbeel, “Sim-to-
+real transfer of robotic control with dynamics randomization,” in 2018
+IEEE international conference on robotics and automation (ICRA).
+IEEE, 2018, pp. 3803–3810.
+[3] M. Torne, A. Simeonov, Z. Li, A. Chan, T. Chen, A. Gupta,
+and P. Agrawal, “Reconciling reality through simulation: A real-
+to-sim-to-real approach for robust manipulation,” arXiv preprint
+arXiv:2403.03949, 2024.
+[4] X. Han, J. Yu, M. Liu, Y. Chen, X. Lyu, Y. Tian, B. Wang, W. Zhang,
+and J. Pang, “Re3 sim: Generating high-fidelity simulation data via
+3d-photorealistic real-to-sim for robotic manipulation,” arXiv preprint
+arXiv:2502.08645, 2025.
+[5] S. Tao, F. Xiang, A. Shukla, Y. Qin, X. Hinrichsen, X. Yuan, C. Bao,
+X. Lin, Y. Liu, T.-k. Chan et al., “Maniskill3: Gpu parallelized
+robotics simulation and rendering for generalizable embodied ai,”
+arXiv preprint arXiv:2410.00425, 2024.
+[6] R. Li, Y. Zhou, Y. Zhu, K. Chen, J. Wang, S. Wang, K. Hu, M. Yu,
+B. Jiang, Z. Su et al., “Roboclaw: An agentic framework for scalable
+long-horizon robotic tasks,” arXiv preprint arXiv:2603.11558, 2026.
+[7] W. Xiao, J. Xie, T. Zhang, H. Lin, L. Fu, H. Xue, J. Lu, Y. Yang,
+C. Dai, Z. Wang et al., “Enpire: Agentic robot policy self-improvement
+in the real world,” arXiv preprint arXiv:2606.19980, 2026.
+[8] T. Z. Zhao, V. Kumar, S. Levine, and C. Finn, “Learning fine-grained
+bimanual manipulation with low-cost hardware,” arXiv preprint
+arXiv:2304.13705, 2023.
+[9] C. Chi, Z. Xu, S. Feng, E. Cousineau, Y. Du, B. Burchfiel, R. Tedrake,
+and S. Song, “Diffusion policy: Visuomotor policy learning via action
+diffusion,” The International Journal of Robotics Research, vol. 44,
+no. 10-11, pp. 1684–1704, 2025.
+[10] P. Intelligence, K. Black, N. Brown, J. Darpinian, K. Dhabalia,
+D. Driess, A. Esmail, M. Equi, C. Finn, N. Fusai et al., “π0.5: a
+vision-language-action model with open-world generalization,” arXiv
+preprint arXiv:2504.16054, 2025.
+[11] M. J. Kim, C. Finn, and P. Liang, “Fine-tuning vision-language-
+action models: Optimizing speed and success,” arXiv preprint
+arXiv:2502.19645, 2025.
+[12] Z. Hu, R. Wu, N. Enock, J. Li, R. Kadakia, Z. Erickson, and A. Kumar,
+“Rac: Robot learning for long-horizon tasks by scaling recovery and
+correction,” IEEE Transactions on Robotics, 2026.
+[13] J. Luo, C. Xu, J. Wu, and S. Levine, “Precise and dexterous robotic
+manipulation via human-in-the-loop reinforcement learning,” Science
+Robotics, vol. 10, no. 105, p. eads5033, 2025.
+[14] X. Chen, F.-J. Chu, P. Gleize, K. J. Liang, A. Sax, H. Tang, W. Wang,
+M. Guo, T. Hardin, X. Li et al., “Sam 3d: 3dfy anything in images,”
+in Proceedings of the IEEE/CVF Conference on Computer Vision &
+Pattern Recognition, 2026, pp. 7220–7232.
+[15] Y. Yang, B. Jia, S. Zhang, and S. Huang, “Sceneweaver: All-in-
+one 3d scene synthesis with an extensible and self-reflective agent,”
+Advances in neural information processing systems, vol. 38, pp.
+140 319–140 351, 2026.
+[16] N. Pfaff, T. Cohn, S. Zakharov, R. Cory, and R. Tedrake, “Scenesmith:
+Agentic generation of simulation-ready indoor scenes,” in Forty-third
+International Conference on Machine Learning, 2026.
+[17] N. Ranawaka, J. Wong, W.-L. Pai, W.-T. Chu, T. Dai, M. Moghani,
+H. Yin, Y. Jiang, W. Durbano, B. Huynh et al., “Simfoundry: Modular
+
+
+and automated scene generation for policy learning and evaluation,”
+arXiv preprint arXiv:2606.28276, 2026.
+[18] S. Zhang, J. Yi, W. Zhong, Z. Zhou, Y. Zhu, H. Wang, X. Xu,
+W. Zhang, and C. Shen, “Robosnap: One-shot real-to-sim scene
+generation for generalizable robot learning and evaluation,” arXiv
+preprint arXiv:2607.06699, 2026.
+[19] Y. Mu, T. Chen, Z. Chen, S. Peng, Z. Lan, Z. Gao, Z. Liang, Q. Yu,
+Y. Zou, M. Xu et al., “Robotwin: Dual-arm robot benchmark with
+generative digital twins,” in 2025 IEEE/CVF Conference on Computer
+Vision and Pattern Recognition (CVPR).
+IEEE, 2025, pp. 27 649–
+27 660.
+[20] M. Ahn, A. Brohan, N. Brown, Y. Chebotar, O. Cortes, B. David,
+C. Finn, C. Fu, K. Gopalakrishnan, K. Hausman et al., “Do as i
+can, not as i say: Grounding language in robotic affordances,” arXiv
+preprint arXiv:2204.01691, 2022.
+[21] J. Liang, W. Huang, F. Xia, P. Xu, K. Hausman, B. Ichter, P. Florence,
+and A. Zeng, “Code as policies: Language model programs for
+embodied control,” in 2023 IEEE International conference on robotics
+and automation (ICRA).
+IEEE, 2023, pp. 9493–9500.
+[22] N. Carion, L. Gustafson, Y.-T. Hu, S. Debnath, R. Hu, D. Suris Coll-
+Vinent, C. Ryali, K. V. Alwala, H. Khedr, A. Huang et al., “Sam
+3: Segment anything with concepts,” in International Conference on
+Learning Representations, vol. 2026, 2026, pp. 138 846–138 923.
+[23] P. Yu, M. Dabhi, S. Li, B. Li, L. Jeni, and C. Liu, “Maniskillformer:
+Demonstration-free compositional manipulation via task-conditioned
+geometric contracts,” arXiv preprint arXiv:2609.16331, 2026.
+[24] B. Li, P. Yu, Z. Tang, H. Zhou, Y. Sun, R. Liu, and C. Liu, “Nesypack:
+A neuro-symbolic framework for bimanual logistics packing,” arXiv
+preprint arXiv:2506.06567, 2025.
+[25] B. Han, Y.-W. Chao, E. Coumans, C. Eppner, J. Deng, S. Birchfield,
+and A. Murali, “Graspgen-x: Cross-embodiment 6-dof diffusion-based
+grasping,” in Proceedings of the IEEE/CVF Conference on Computer
+Vision and Pattern Recognition, 2026, pp. 20 878–20 889.
+[26] S. Ross, G. Gordon, and D. Bagnell, “A reduction of imitation learning
+and structured prediction to no-regret online learning,” in Proceedings
+of the fourteenth international conference on artificial intelligence and
+statistics.
+JMLR Workshop and Conference Proceedings, 2011, pp.
+627–635.
+
+
+APPENDIX A
+POLICY TRAINING
+Table S1 summarizes the training configurations for the
+main real-robot experiments. Each task uses 1,000 successful
+simulation demonstrations shared across architectures. The
+final checkpoints are deployed without early stopping or
+validation-based selection.
+Before training, the learning agent converts the shared
+demonstrations into architecture-specific observation and ac-
+tion formats. The head and two wrist cameras provide
+visual observations, and demonstration recording and policy
+execution both operate at 10 Hz. This shared source dataset
+allows comparison across architectures without recollecting
+task demonstrations.
+TABLE S1
+TRAINING CONFIGURATIONS FOR REAL-ROBOT TRANSFER.
+ACT
+DP
+π0.5
+Initialization
+ImageNet∗
+Scratch
+pi05 base
+Training steps
+200,000
+200,000
+30,000
+Batch size
+128
+128
+32
+Optimizer
+AdamW
+Adam
+AdamW
+Peak learning rate
+10−5
+10−4
+2.5×10−5
+LR schedule
+Constant
+Cosine
+Cosine
+Warm-up steps
+—
+500
+1,000
+∗ACT uses an ImageNet-pretrained ResNet-18 backbone; other parameters
+are initialized from scratch. π0.5 uses LoRA with non-LoRA parameters
+frozen.
+APPENDIX B
+RECOVERY DEMONSTRATION GENERATION
+The training-free expert uses ground-truth simulation
+states to execute state-based skills. After an arm displace-
+ment or induced failed grasp, it replans from the disturbed
+state. Only successful expert continuations are retained for
+training; the injected perturbations are excluded. Figure S1
+illustrates both perturbations.
+Perturbations alter the current execution state while pre-
+serving the task objective. Recovery targets are recomputed
+from the updated object and robot states, pairing disturbed
+observations with corrective expert actions.
+(a) Trajectory perturbation
+Before
+Arm displaced
+Expert recovery
+(b) Induced mis-grasp
+Failed grasp
+Target relocated
+Expert re-grasp
+Fig. S1.
+Recovery data collection in simulation. The state-based expert
+resumes the original task after (a) arm displacement or (b) an induced mis-
+grasp and target relocation. These sequences precede policy training.
+APPENDIX C
+DATA SCALE
+We train Diffusion Policy on nested subsets of 50, 100,
+200, 500, and 1,000 screw-grasping demonstrations for
+100,000 steps each. Evaluation uses 40 held-out simulation
+episodes per policy. Figure S2 plots the main paper’s results:
+success increases from 0% to 62.5% over the evaluated
+dataset sizes.
+The training-step budget is fixed across dataset sizes. Thus,
+the curve measures performance with additional generated
+data under the same number of optimization steps.
+0
+200
+500
+1000
+Generated demonstrations
+0
+25
+50
+75
+Success (%)
+0
+7.5
+27.5
+52.5
+62.5
+Fig. S2.
+Data scale with a fixed training budget. Values are replotted from
+the main paper; the line is a visual guide.
+APPENDIX D
+REAL-ROBOT EVALUATION AND RECOVERY
+We also test recovery when an operator displaces the target
+during real execution. The learned visuomotor policy uses
+updated observations to re-grasp the object and complete
+the task. Figure S3 provides additional examples beyond the
+cone sequence in the main paper.
+These selected recordings illustrate recovery behavior;
+they are separate from the 40-trial task–policy success-rate
+evaluation.
+(a) Brick grasping
+Before
+Operator moves target
+Recovered outcome
+(b) Screw grasping
+Before
+Operator moves target
+Recovered outcome
+(c) Screw-to-basket placement
+Before
+Operator moves target
+Recovered outcome
+Fig. S3. Real-world recovery from target displacement. Each row preserves
+the order of the initial state, operator intervention, and recovered outcome.
+These selected sequences are qualitative examples.
+
+
+All 40 real-robot trials in recording order
+Cone grasping / Diffusion Policy / 77.5%
+01 S
+02 S
+03 S
+04 S
+05 S
+06 S
+07 S
+08 S
+09 S
+10 S
+11 F
+12 S
+13 S
+14 S
+15 S
+16 S
+17 S
+18 S
+19 F
+20 S
+21 F
+22 S
+23 S
+24 S
+25 S
+26 S
+27 S
+28 S
+29 S
+30 F
+31 S
+32 S
+33 S
+34 F
+35 F
+36 F
+37 S
+38 S
+39 F
+40 F
+Fig. S4.
+Initial frames and outcomes for all 40 cone-grasping trials. S/green denotes success and F/red denotes failure. Trial ordering matches the
+corresponding recording list; failures are retained.
+D.1 Evaluation Sampling
+Before each real-robot trial, object placements are re-
+sampled within the task workspace. Figure S5 overlays
+initial cone placements; Fig. S4 includes all 40 trials and
+their outcomes. This Diffusion Policy trial set contains 31
+successes and nine failures (77.5%). Thumbnail positions
+index recordings rather than physical sampling locations.
+For grasping, targets are sampled uniformly over the
+workspace. For regional sampling, each object is placed
+within its assigned region, following the collection protocol.
+31 successes / 9 failures
+40 trials
+Initial placements; green = success, red = failure
+Fig. S5.
+Sampled initial placements for cone grasping. Overlaid silhouettes
+represent different trials, not the trajectory of one moving object.
+APPENDIX E
+TOOL-FEEDBACK-DRIVEN WORKFLOW RECOVERY
+With the same input and tools, the fixed pipeline retries
+the flat-nut scene and aborts. ARSTAG uses grasp diagnostics
+to jointly revise the simulated nut’s scale, orientation, mass,
+and support contacts before resuming collection (Figs. S6–
+S7). The nut is enlarged by 1.5× and rotated 90◦into
+an upright pose; its mass is set to 0.02 kg and support
+penetration is corrected. The revised scene yields three expert
+demonstrations; a subsequent 300-step policy records 0/2
+simulation evaluation successes.
+Same image, instruction, and tools
+Nut-to-plate task; 3 demos / 300 steps / 2 evals
+Fixed pipeline
+ARSTAG
+Initial collection
+No feasible grasps
+Unchanged retry
+Collection fails again
+Abort at 38.6 min
+No dataset or policy
+Inspect and revise
+Geometry, mass, support
+Resume collection
+3 demonstrations
+Finish at 39.9 min
+Policy evaluation: 0/2
+Fig. S6.
+Recorded workflow recovery. Initial-scene revision restores
+expert data collection. The short training run tests workflow execution, not
+converged-policy performance.
+Scene-revision visualization
+Initial: flat
+Revised: upright
+Scale 1.5x; rotate 90 degrees; mass 0.02 kg.
+Support penetration corrected before collection.
+Three collected expert demonstrations
+Demo 1
+Demo 2
+Demo 3
+Fig. S7.
+Nut-to-plate scene revision and expert demonstrations. Upper:
+illustrative renderings of the initial flat pose and revised upright pose. Lower:
+final frames of three expert demonstrations collected in the revised scene.
+
+
+APPENDIX F
+SUPPORT REPAIR
+Figure S8 compares settling with and without final vertical
+support alignment, retaining root leveling, ground alignment,
+and correction propagation in both conditions. The three
+selected examples extend the main paper’s quantitative eval-
+uation to individual objects and multi-object arrangements.
+Residual motion can remain on concave supports.
+APPENDIX G
+INSTANCE-LEVEL IDENTITY BINDING
+Scene-graph captions prompt segmentation, and identity
+binding uses appearance and spatial relations to match graph
+objects to candidate masks. Figure S9 shows two comple-
+mentary cases involving repeated classes, background dis-
+tractors, and supporting surfaces. Partial one-to-one matching
+prevents distinct objects from sharing a mask.
+Without support repair
+With support repair
+Initial
+After settling
+Initial
+After settling
+(a) Purple-block arrangement
+(b) Bottle
+(c) Screw and basket
+Fig. S8.
+Selected support-repair comparisons with pronounced settling motion without repair. Each row shows initial and later states over the same video
+interval in both conditions; intervals differ across scenes.
+(a) Repeated blocks and a plate
+Scene description: A light wooden work table with two small
+wooden blocks and a coral plastic plate on it.
+Scene-graph object
+Class-name
+Identity binding
+Block_1
+M2 correct
+M2 correct
+Block_2
+M2 wrong
+M6 correct
+Plate_3
+M7 wrong
+M8 correct
+Table_0
+M1 correct
+M1 correct
+(b) Mug with background distractors
+Task instruction: Pick up the white mug.
+Scene-graph object
+Class-name
+Identity binding
+Mug_1
+M3 wrong
+M4 correct
+Table_0
+M1 wrong
+M2 correct
+Fig. S9.
+Identity binding resolves repeated-object and background-distractor ambiguity. Assignments are copied from the recorded annotations; mask
+identifiers are local to each scene. Panel (a) uses a scene description, and (b) uses a task instruction.

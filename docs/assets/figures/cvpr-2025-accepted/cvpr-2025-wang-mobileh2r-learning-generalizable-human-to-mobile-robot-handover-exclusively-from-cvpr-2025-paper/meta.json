@@ -1,0 +1,454 @@
+{
+  "version": 2,
+  "extractor": "pymupdf-images",
+  "figures": [
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-001.webp",
+      "caption": "",
+      "page": 1,
+      "index": 1,
+      "width": 1506,
+      "height": 1172
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-002.webp",
+      "caption": "",
+      "page": 1,
+      "index": 2,
+      "width": 1086,
+      "height": 777
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-003.webp",
+      "caption": "",
+      "page": 1,
+      "index": 3,
+      "width": 363,
+      "height": 687
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-004.webp",
+      "caption": "",
+      "page": 1,
+      "index": 4,
+      "width": 1193,
+      "height": 1267
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-005.webp",
+      "caption": "",
+      "page": 1,
+      "index": 5,
+      "width": 264,
+      "height": 499
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-006.webp",
+      "caption": "",
+      "page": 1,
+      "index": 6,
+      "width": 980,
+      "height": 1855
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-007.webp",
+      "caption": "",
+      "page": 1,
+      "index": 7,
+      "width": 500,
+      "height": 500
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-008.webp",
+      "caption": "",
+      "page": 1,
+      "index": 8,
+      "width": 350,
+      "height": 532
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-009.webp",
+      "caption": "",
+      "page": 1,
+      "index": 9,
+      "width": 693,
+      "height": 1201
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-010.webp",
+      "caption": "",
+      "page": 1,
+      "index": 10,
+      "width": 1506,
+      "height": 1172
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-011.webp",
+      "caption": "",
+      "page": 1,
+      "index": 11,
+      "width": 545,
+      "height": 852
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-012.webp",
+      "caption": "",
+      "page": 1,
+      "index": 12,
+      "width": 1283,
+      "height": 1285
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-013.webp",
+      "caption": "",
+      "page": 1,
+      "index": 13,
+      "width": 1011,
+      "height": 747
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-014.webp",
+      "caption": "",
+      "page": 1,
+      "index": 14,
+      "width": 427,
+      "height": 585
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-015.webp",
+      "caption": "",
+      "page": 1,
+      "index": 15,
+      "width": 422,
+      "height": 591
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-016.webp",
+      "caption": "",
+      "page": 1,
+      "index": 16,
+      "width": 1556,
+      "height": 1169
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-017.webp",
+      "caption": "",
+      "page": 1,
+      "index": 17,
+      "width": 581,
+      "height": 429
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-018.webp",
+      "caption": "",
+      "page": 4,
+      "index": 18,
+      "width": 552,
+      "height": 594
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-019.webp",
+      "caption": "",
+      "page": 4,
+      "index": 19,
+      "width": 405,
+      "height": 324
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-020.webp",
+      "caption": "",
+      "page": 4,
+      "index": 20,
+      "width": 604,
+      "height": 413
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-021.webp",
+      "caption": "",
+      "page": 4,
+      "index": 21,
+      "width": 677,
+      "height": 369
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-022.webp",
+      "caption": "",
+      "page": 4,
+      "index": 22,
+      "width": 1372,
+      "height": 914
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-023.webp",
+      "caption": "",
+      "page": 4,
+      "index": 23,
+      "width": 510,
+      "height": 509
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-024.webp",
+      "caption": "",
+      "page": 4,
+      "index": 24,
+      "width": 512,
+      "height": 512
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-025.webp",
+      "caption": "",
+      "page": 4,
+      "index": 25,
+      "width": 535,
+      "height": 733
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-026.webp",
+      "caption": "",
+      "page": 4,
+      "index": 26,
+      "width": 798,
+      "height": 623
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-027.webp",
+      "caption": "",
+      "page": 4,
+      "index": 27,
+      "width": 1312,
+      "height": 654
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-028.webp",
+      "caption": "",
+      "page": 4,
+      "index": 28,
+      "width": 546,
+      "height": 730
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-029.webp",
+      "caption": "",
+      "page": 4,
+      "index": 29,
+      "width": 432,
+      "height": 578
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-030.webp",
+      "caption": "",
+      "page": 4,
+      "index": 30,
+      "width": 713,
+      "height": 358
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-031.webp",
+      "caption": "",
+      "page": 4,
+      "index": 31,
+      "width": 554,
+      "height": 451
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-032.webp",
+      "caption": "",
+      "page": 4,
+      "index": 32,
+      "width": 448,
+      "height": 557
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-033.webp",
+      "caption": "",
+      "page": 4,
+      "index": 33,
+      "width": 554,
+      "height": 451
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-034.webp",
+      "caption": "",
+      "page": 4,
+      "index": 34,
+      "width": 363,
+      "height": 687
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-035.webp",
+      "caption": "",
+      "page": 4,
+      "index": 35,
+      "width": 421,
+      "height": 421
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-036.webp",
+      "caption": "",
+      "page": 4,
+      "index": 36,
+      "width": 625,
+      "height": 378
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-037.webp",
+      "caption": "",
+      "page": 4,
+      "index": 37,
+      "width": 724,
+      "height": 395
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-038.webp",
+      "caption": "",
+      "page": 4,
+      "index": 38,
+      "width": 799,
+      "height": 1095
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-039.webp",
+      "caption": "",
+      "page": 4,
+      "index": 39,
+      "width": 576,
+      "height": 930
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-040.webp",
+      "caption": "",
+      "page": 4,
+      "index": 40,
+      "width": 677,
+      "height": 971
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-041.webp",
+      "caption": "",
+      "page": 8,
+      "index": 41,
+      "width": 628,
+      "height": 471
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-042.webp",
+      "caption": "",
+      "page": 8,
+      "index": 42,
+      "width": 500,
+      "height": 375
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-043.webp",
+      "caption": "",
+      "page": 8,
+      "index": 43,
+      "width": 500,
+      "height": 375
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-044.webp",
+      "caption": "",
+      "page": 8,
+      "index": 44,
+      "width": 420,
+      "height": 315
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-045.webp",
+      "caption": "",
+      "page": 8,
+      "index": 45,
+      "width": 624,
+      "height": 468
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-046.webp",
+      "caption": "",
+      "page": 8,
+      "index": 46,
+      "width": 512,
+      "height": 384
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-047.webp",
+      "caption": "",
+      "page": 8,
+      "index": 47,
+      "width": 460,
+      "height": 345
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-048.webp",
+      "caption": "",
+      "page": 8,
+      "index": 48,
+      "width": 460,
+      "height": 345
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-049.webp",
+      "caption": "",
+      "page": 8,
+      "index": 49,
+      "width": 765,
+      "height": 510
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-050.webp",
+      "caption": "",
+      "page": 8,
+      "index": 50,
+      "width": 771,
+      "height": 514
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-051.webp",
+      "caption": "",
+      "page": 8,
+      "index": 51,
+      "width": 708,
+      "height": 472
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-052.webp",
+      "caption": "",
+      "page": 8,
+      "index": 52,
+      "width": 762,
+      "height": 508
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-053.webp",
+      "caption": "",
+      "page": 8,
+      "index": 53,
+      "width": 759,
+      "height": 506
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-054.webp",
+      "caption": "",
+      "page": 8,
+      "index": 54,
+      "width": 750,
+      "height": 500
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-055.webp",
+      "caption": "",
+      "page": 8,
+      "index": 55,
+      "width": 756,
+      "height": 504
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper/fig-056.webp",
+      "caption": "",
+      "page": 8,
+      "index": 56,
+      "width": 750,
+      "height": 500
+    }
+  ]
+}

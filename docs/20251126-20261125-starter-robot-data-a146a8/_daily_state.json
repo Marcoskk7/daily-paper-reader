@@ -1,0 +1,809 @@
+{
+  "date": "20251126-20261125-starter-robot-data-a146a8",
+  "date_label": "robot-data · 大礼包（截至 2026-11-25）",
+  "generated_at": "2026-11-26T11:16:10.512338+00:00",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2512.01773v2",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2512.01773v2-igen-scalable-data-generation-for-robot-learning-from-open-world-images",
+      "title": "IGen: Scalable Data Generation for Robot Learning from Open-World Images",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "从开放世界图像可扩展生成逼真视觉观测与可执行动作，用于机器人学习",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2602.18742v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2602.18742v1-robocurate-harnessing-diversity-with-action-verified-neural-trajectory-for-robot-learning",
+      "title": "RoboCurate: Harnessing Diversity with Action-Verified Neural Trajectory for Robot Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "带动作验证与过滤的合成机器人数据生成",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2603.25725v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2603.25725v1-softmimicgen-a-data-generation-system-for-scalable-robot-learning-in-deformable-object-manipulation",
+      "title": "SoftMimicGen: A Data Generation System for Scalable Robot Learning in Deformable Object Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "面向可变形物体操作可扩展学习的数据生成系统",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2604.03552v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2604.03552v1-craft-video-diffusion-for-bimanual-robot-data-generation",
+      "title": "CRAFT: Video Diffusion for Bimanual Robot Data Generation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "视频扩散合成双臂演示数据并生成动作标签",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2604.11386v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2604.11386v1-comsim-building-scalable-real-world-robot-data-generation-via-compositional-simulation",
+      "title": "ComSim: Building Scalable Real-World Robot Data Generation via Compositional Simulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "组合式仿真通过闭环真-仿-真增强生成可扩展的真实机器人动作-视频数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2606.02577v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2606.02577v1-robodream-compositional-world-models-for-scalable-robot-data-synthesis",
+      "title": "RoboDream: Compositional World Models for Scalable Robot Data Synthesis",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "面向可扩展机器人数据合成的具身世界模型",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2606.16776v3",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2606.16776v3-joyai-sim-a-simulation-enabled-interconversion-toolchain-for-the-embodied-data-pyramid",
+      "title": "JoyAI-Sim: A Simulation-Enabled Interconversion Toolchain for the Embodied Data Pyramid",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "仿真赋能的人机对齐评估与机器人数据生成工具链",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2606.22471v2",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2606.22471v2-scalable-multi-task-data-generation-via-reinforcement-learning-for-language-conditioned-bimanual-dexterous-manipulation",
+      "title": "Scalable Multi-Task Data Generation via Reinforcement Learning for Language-Conditioned Bimanual Dexterous Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "基于强化学习的可扩展多任务机器人合成数据生成",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2607.04880v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2607.04880v1-prism-personalized-robotic-dataset-generation-via-image-based-scene-and-motion-synthesis",
+      "title": "PRISM: Personalized Robotic Dataset Generation via Image-based Scene and Motion Synthesis",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "由单张图像与指令生成个性化机器人数据集",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2607.21588v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2607.21588v1-axis-a-growable-community-driven-data-engine-for-scalable-robot-manipulation",
+      "title": "AXIS: A Growable Community-Driven Data Engine for Scalable Robot Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "社区驱动数据引擎，支持可扩展机器人操作数据采集、验证与增强",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2609.16705v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2609.16705v1-the-robot-data-factory",
+      "title": "The Robot Data Factory",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "持续生成机器人经验数据的基础设施",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2609.18293v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2609.18293v1-function-preserving-data-generation-for-zero-shot-real-to-sim-to-real-manipulation",
+      "title": "Function-Preserving Data Generation for Zero-Shot Real-to-Sim-to-Real Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "面向操作任务的功能保持合成演示生成",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2609.24563v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2609.24563v1-arstag-an-agentic-real2sim2real-system-for-task-specific-robot-data-generation",
+      "title": "ARSTAG: An Agentic Real2Sim2Real System for Task-Specific Robot Data Generation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "智能体式Real2Sim2Real系统从单图与指令直接生成任务专用机器人策略学习数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2610.20336v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2610.20336v1-autorsr-automated-real-to-sim-to-real-data-generation-for-scalable-robot-learning",
+      "title": "AutoRSR: Automated Real-to-Sim-to-Real Data Generation for Scalable Robot Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "自动化真-仿-真流水线，将扫描工作空间转为可复用资产与可扩展操作数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "cvpr-2025-mu-robotwin-dual-arm-robot-benchmark-with-generative-digital-twins-cvpr-2025-paper",
+      "route": "conference/cvpr-2025/cvpr-2025-mu-robotwin-dual-arm-robot-benchmark-with-generative-digital-twins-cvpr-2025-paper-robotwin-dual-arm-robot-benchmark-with-generative-digital-twins",
+      "title": "RoboTwin: Dual-Arm Robot Benchmark with Generative Digital Twins",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "生成式数字孪生生成多样专家数据集与对齐现实的评测基准",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-icml-2025-avvxx0erkt",
+      "route": "conference/icml-2025/openreview-icml-2025-avvxx0erkt-dexscale-automating-data-scaling-for-sim2real-generalizable-robot-control",
+      "title": "DexScale: Automating Data Scaling for Sim2Real Generalizable Robot Control",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "自动仿真数据引擎扩展机器人技能数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-neurips-2025-a49f7eam6l",
+      "route": "conference/neurips-2025/openreview-neurips-2025-a49f7eam6l-dexflywheel-a-scalable-and-self-improving-data-generation-framework-for-dexterous-manipulation",
+      "title": "DexFlyWheel: A Scalable and Self-improving Data Generation Framework for Dexterous Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "面向灵巧操作的可扩展自改进数据生成框架",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-neurips-2025-mk9ykil8ep",
+      "route": "conference/neurips-2025/openreview-neurips-2025-mk9ykil8ep-humanoidgen-data-generation-for-bimanual-dexterous-manipulation-via-llm-reasoning",
+      "title": "HumanoidGen: Data Generation for Bimanual Dexterous Manipulation via LLM Reasoning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "基于大模型推理的自动任务构建与示范采集框架，生成双臂灵巧操作数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2512.10891v5",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2512.10891v5-iterative-compositional-data-generation-for-robot-control",
+      "title": "Iterative Compositional Data Generation for Robot Control",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "组合扩散模型生成合成机器人转移数据用于策略学习",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2601.15282v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2601.15282v1-rethinking-video-generation-model-for-the-embodied-world",
+      "title": "Rethinking Video Generation Model for the Embodied World",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向多样化机器人数据的视频生成及RBench评估基准",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2602.05325v2",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2602.05325v2-robopaint-from-human-demonstration-to-any-robot-and-any-view",
+      "title": "RoboPaint: From Human Demonstration to Any Robot and Any View",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "真实-仿真-真实流水线将人类演示转换为机器人训练数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2603.11811v2",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2603.11811v2-radar-closed-loop-robotic-data-generation-via-semantic-planning-and-autonomous-causal-environment-reset",
+      "title": "RADAR: Closed-Loop Robotic Data Generation via Semantic Planning and Autonomous Causal Environment Reset",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "无需人工介入的全自主闭环机器人数据生成引擎",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2603.25583v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2603.25583v1-towards-generalizable-robotic-data-flywheel-high-dimensional-factorization-and-composition",
+      "title": "Towards Generalizable Robotic Data Flywheel: High-Dimensional Factorization and Composition",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "用于收集与整理机器人数据的数据飞轮",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2604.15569v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2604.15569v1-shapegen-robotic-data-generation-for-category-level-manipulation",
+      "title": "ShapeGen: Robotic Data Generation for Category-Level Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "为类别级策略生成形状多样化的机器人操作数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2604.15805v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2604.15805v1-from-seeing-to-simulating-generative-high-fidelity-simulation-with-digital-cousins-for-generalizable-robot-learning-and-evaluation",
+      "title": "From Seeing to Simulating: Generative High-Fidelity Simulation with Digital Cousins for Generalizable Robot Learning and Evaluation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "生成式真实到仿真框架合成多样 cousin 场景以增强数据并支持学习与评测",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2607.06558v2",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2607.06558v2-rynnworld-teleop-an-action-conditioned-world-model-for-digital-teleoperation",
+      "title": "RynnWorld-Teleop: An Action-Conditioned World Model for Digital Teleoperation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "用生成式世界模型的数字遥操作合成完整状态-动作轨迹用于模仿学习",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2607.26903v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2607.26903v1-from-passive-video-to-editable-experience-physically-grounded-experience-synthesis-for-embodied-intelligence",
+      "title": "From Passive Video to Editable Experience: Physically Grounded Experience Synthesis for Embodied Intelligence",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "将人类演示转化为机器人可学习数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2608.02580v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2608.02580v1-ego2robot-scalable-robot-data-synthesis-from-egocentric-human-data",
+      "title": "Ego2Robot: Scalable Robot Data Synthesis from Egocentric Human Data",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "将第一视角人类视频规模化转换为机器人训练数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2608.03387v2",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2608.03387v2-roboreact-agentic-skill-distillation-from-generated-egocentric-videos-for-generalizable-whole-body-manipulation",
+      "title": "RoboReact: Agentic Skill Distillation from Generated Egocentric Videos for Generalizable Whole-Body Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "从生成的第一人称视频合成人形机器人操作技能",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2608.18948v2",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2608.18948v2-roboedit-turning-human-manipulation-videos-into-scalable-robot-experience",
+      "title": "RoboEdit: Turning Human Manipulation Videos into Scalable Robot Experience",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "将人类操作视频转换为大规模机器人训练数据集",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2609.35318v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2609.35318v1-dexagent-an-agentic-human2sim2robot-framework-for-dexterous-manipulation-with-self-evolving-tool-library",
+      "title": "DexAgent: An Agentic Human2Sim2Robot Framework for Dexterous Manipulation with Self-Evolving Tool Library",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "将人类视频转换为物理可行的机器人轨迹并生成策略训练数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2609.36171v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2609.36171v1-skillweaver-agentic-exploration-over-neural-interaction-skills-for-scalable-robot-data-generation",
+      "title": "SkillWeaver: Agentic Exploration over Neural Interaction Skills for Scalable Robot Data Generation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "通过神经交互技能自主探索生成可扩展机器人数据的智能体框架",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2610.07969v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2610.07969v1-embodiedsmith-scaling-embodied-data-through-recursive-self-improvement-flywheel-in-simulation",
+      "title": "EmbodiedSmith: Scaling Embodied Data through Recursive Self-Improvement Flywheel in Simulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "通过递归自我改进在仿真中规模化生成具身数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2610.09254v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2610.09254v1-roborender-robot-oriented-video-generation-for-visual-sim-to-real-transfer",
+      "title": "RoboRender: Robot-Oriented Video Generation for Visual Sim-to-Real Transfer",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "将仿真轨迹转为逼真RGB视频，生成可迁移的机器人策略学习数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2610.22362v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2610.22362v1-coda-co-evolution-of-data-engines-and-action-policies",
+      "title": "CoDA: Co-Evolution of Data Engines and Action Policies",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "仿真数据引擎为策略生成训练数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2610.31275v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2610.31275v1-learning-robot-behavior-priors-from-non-robotic-synthetic-data",
+      "title": "Learning Robot Behavior Priors from Non-Robotic Synthetic Data",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "程序化合成数据用于机器人行为先验",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2611.22367v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2611.22367v1-failuregen-scalable-robot-failure-data-generation-with-world-models",
+      "title": "FailureGen: Scalable Robot Failure Data Generation with World Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "基于世界模型可扩展地生成机器人失败数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2611.34671v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2611.34671v1-demofoundry-toward-scalable-photorealistic-robot-data-with-coding-agents-and-generative-rendering",
+      "title": "DemoFoundry: Toward Scalable Photorealistic Robot Data with Coding Agents and Generative Rendering",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "规模化合成照片级真实且物理一致的机器人演示数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "cvpr-2025-lee-dynscene-scalable-generation-of-dynamic-robotic-manipulation-scenes-for-embodied-cvpr-2025-paper",
+      "route": "conference/cvpr-2025/cvpr-2025-lee-dynscene-scalable-generation-of-dynamic-robotic-manipulation-scenes-for-embodied-cvpr-2025-paper-dynscene-scalable-generation-of-dynamic-robotic-manipulation-scenes-for-embodied-ai",
+      "title": "DynScene: Scalable Generation of Dynamic Robotic Manipulation Scenes for Embodied AI",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "基于扩散模型生成动态操作场景与动作轨迹",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper",
+      "route": "conference/cvpr-2025/cvpr-2025-wang-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-cvpr-2025-paper-mobileh2r-learning-generalizable-human-to-mobile-robot-handover-exclusively-from-scalable-and-diverse-synthetic-data",
+      "title": "MobileH2R: Learning Generalizable Human to Mobile Robot Handover Exclusively from Scalable and Diverse Synthetic Data",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "可扩展流水线生成多样合成人体全身运动数据与易模仿示范",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-iclr-2025-lqhorprlim",
+      "route": "conference/iclr-2025/openreview-iclr-2025-lqhorprlim-what-matters-in-learning-from-large-scale-datasets-for-robot-manipulation",
+      "title": "What Matters in Learning from Large-Scale Datasets for Robot Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "研究机器人数据集构成的数据生成框架",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-neurips-2025-igtjrqfght",
+      "route": "conference/neurips-2025/openreview-neurips-2025-igtjrqfght-enerverse-envisioning-embodied-future-space-for-robotics-manipulation",
+      "title": "EnerVerse: Envisioning Embodied Future Space for Robotics Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "生成式机器人模型及其数据引擎EnerVerse-D生成机器人数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2609.24815v2",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2609.24815v2-uranus-building-the-next-generation-simulation-infrastructure-for-embodied-ai",
+      "title": "Uranus: Building the Next-Generation Simulation Infrastructure for Embodied AI",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "支持可扩展机器人数据生成与策略训练评估的仿真基础设施",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "2610.40207v1",
+      "route": "20251126-20261125-starter-robot-data-a146a8/2610.40207v1-roboatom-large-scale-atomic-action-supervision-for-robot-learning",
+      "title": "RoboAtom: Large-scale Atomic-Action Supervision for Robot Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "大规模原子动作标注与数据集构建",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "aaai-2025-33892",
+      "route": "conference/aaai-2025/aaai-2025-33892-data-augmentation-for-instruction-following-policies-via-trajectory-segmentation",
+      "title": "Data Augmentation for Instruction Following Policies via Trajectory Segmentation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "指令跟随策略的数据增强",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-iclr-2025-ebcubpzjm1",
+      "route": "conference/iclr-2025/openreview-iclr-2025-ebcubpzjm1-regen-generative-robot-simulation-via-inverse-design",
+      "title": "ReGen: Generative Robot Simulation via Inverse Design",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "通过逆向设计生成仿真以扩展机器人学习与场景增强",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-iclr-2025-ivxxgzlxh6",
+      "route": "conference/iclr-2025/openreview-iclr-2025-ivxxgzlxh6-llara-supercharging-robot-learning-data-for-vision-language-policy",
+      "title": "LLaRA: Supercharging Robot Learning Data for Vision-Language Policy",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "自动化流水线从现有数据生成机器人对话式指令微调数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-iclr-2025-je3gzisszc",
+      "route": "conference/iclr-2025/openreview-iclr-2025-je3gzisszc-instant-policy-in-context-imitation-learning-via-graph-diffusion",
+      "title": "Instant Policy: In-Context Imitation Learning via Graph Diffusion",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "利用仿真中生成的伪示教轨迹作为合成训练数据",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-iclr-2025-pislzg7ktl",
+      "route": "conference/iclr-2025/openreview-iclr-2025-pislzg7ktl-data-scaling-laws-in-imitation-learning-for-robotic-manipulation",
+      "title": "Data Scaling Laws in Imitation Learning for Robotic Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "跨环境与物体的规模化机器人数据采集以研究数据缩放定律",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    },
+    {
+      "paper_id": "openreview-neurips-2025-wbzcbbrq3w",
+      "route": "conference/neurips-2025/openreview-neurips-2025-wbzcbbrq3w-roboscape-physics-informed-embodied-world-model",
+      "title": "RoboScape: Physics-informed Embodied World Model",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "物理感知世界模型生成逼真机器人视频以缓解数据稀缺",
+      "first_seen_at": "2026-11-26T11:16:10.512338+00:00",
+      "updated_at": "2026-11-26T11:16:10.512338+00:00"
+    }
+  ]
+}

@@ -1,0 +1,2209 @@
+ROBOATOM: LARGE-SCALE ATOMIC-ACTION
+SUPERVISION FOR ROBOT LEARNING
+Xueyuan Wei1,*, Xuanxu Wang5,1,*, Xudong Li1,3, Yuping He1, Wanshui Gan1,
+Jiaqi Peng4,1, Wenqi Guo4,1, Jianjun Zhou2, Junting Dong1, Chunhua Shen1,2,
+Haoyu Guo1, Mulin Yu1,†, Tao Lu1,†
+1Shanghai Artificial Intelligence Laboratory
+2Zhejiang University
+3Fudan University
+4Tsinghua University
+5Shanghai Jiao Tong University
+*Equal contribution
+†Corresponding authors
+Project
+Code
+Data
+Models
+RoboAtom-Data
+RoboAtom-Bench
+RoboAtom-Anno
+Dual-System Robot Control
+Atomic Action Annotations
+Push
+0–191
+Pick
+192–302
+Place
+303–550
+Pushes the plate on the table.
+Picks up the bread on the table.
+Places the bread on the plate.
+Trajectories
+500
+100
+Views
+1.44
+1
+Segments
+4,018
+743
+Sources
+15
+3
+Hours 5.81
+1.24
+Steps 5
+3
+RoboAtom-Bench
+WGO-Bench
+Per trajectory
+Segments
+1–62
+Skill types
+1–10
+Camera views
+1–4
+Duration
+1.9–406.4 s
+Subsets
+Short
+Medium
+Long
+Multiview
+Base Model
+Noise Data
+Refine Data
+RoboAtom Data
+Projector Tuning
+Mid-training
+RLVR
+0
+5
+10
+15
+20
+25
+30
+35
+Skill F1@0.7
+3.5
+6.6
+17.1
+23.0
+24.2
+26.9
+30.1
+Model
+Skill F1@0.7
+GPT-4o
+7.2
+Qwen3.8-27B
+10.9
+Gemini 3.1 Pro
+16.1
+GPT-5.6-sol
+21.4
+RoboAtom-Anno-9B
+30.1
+RoboAtom-Anno-27B
+33.8
+3334 Tasks
+16.88K Hours
+6.88M Segments
+1.45M Trajectories
+InternData-A1
+RoboMIND
+AgiBot
+ABC
+RoboCOIN
+RH20T
+Others
+RoboAtom
+Data
+LIBERO-Long
+LIBERO-Plus
+RoboTwin
+50
+60
+70
+80
+90
+100
+Success Rate (%)
+95.00
+84.05
+64.37
+98.20
+88.18
+66.17
+π0.5 baseline
+Ours (dual system)
+Figure 1: Overview of RoboAtom: data and benchmark (top), atomic-action annotations (center),
+annotation performance (bottom left), and robot-control success rates (bottom right).
+ABSTRACT
+Fine-grained action annotations can support skill reuse and compositional gener-
+alization in robot policies. However, robot datasets typically provide task-level in-
+structions without subtask annotations. Although some include subtask labels, in-
+consistent formats and conventions hinder cross-source joint training. We propose
+RoboAtom-Data, which adds unified, time-aligned atomic-action annotations to
+existing data from multiple sources, covering 1.45 million trajectories, 6.88 mil-
+lion skill-labeled segments, and 16,882.1 hours. Our pipeline combines a unified
+protocol, large-scale manual annotation, propagation across repeated executions
+with the same ordered skill sequence, and multi-stage quality control. We eval-
+uate the dataset through automatic atomic-action annotation and robot control.
+We construct RoboAtom-Bench to standardize evaluation of skill recognition and
+temporal boundary localization. Trained on the annotated data, RoboAtom-Anno
+achieves better automatic annotation performance than all evaluated open- and
+closed-source models on both RoboAtom-Bench and the external WGO-Bench.
+For robot control, atomic-action supervision paired with hierarchical execution
+improves task success over task-level baselines on LIBERO-Long, LIBERO-Plus,
+and RoboTwin. We will release the data, benchmark, model, and construction
+pipeline to support further research on skill-level robot learning.
+1
+INTRODUCTION
+Time-aligned atomic-action annotations expose intermediate trajectory structure and can support
+skill reuse and compositional generalization. For example, “put the cup into the drawer” comprises
+1
+arXiv:2610.40207v1  [cs.RO]  29 Oct 2026
+
+
+picking up the cup, opening the drawer, and placing the cup inside. Unlike a task-level instruc-
+tion that specifies the final goal, these annotations attach a skill label, an action description, and
+temporal boundaries to each action, providing a shared interface for automatic annotation and skill-
+conditioned execution.
+Most robot datasets provide task-level instructions without intermediate-action annotations. Open
+X-Embodiment (Open X-Embodiment Collaboration, 2023), DROID (Khazatsky et al., 2024),
+RoboMIND (Wu et al., 2025a), and InternData-A1 (Tian et al., 2025) have expanded coverage
+across embodiments, tasks, and scenes. Among datasets that do provide subtask annotations, how-
+ever, annotation formats, vocabularies, granularity, and temporal coverage vary. For example, some
+RH20T (Fang et al., 2023) annotations combine multiple pick-and-place cycles involving different
+colored blocks into a single segment. These inconsistencies hinder joint training and motivate shared
+skill definitions and segmentation rules.
+Building such annotations at scale is difficult. Trajectory-by-trajectory manual refinement costs
+about 100 USD per video hour, and general video-language models still struggle to localize brief
+physical events such as grasps and releases: on RoboAtom-Bench, the best-performing evaluated
+general video-language model, GPT-5.6-sol, achieves a Skill F1@0.7 of only 21.4. Propagating
+annotations across repeated executions of the same task is far cheaper, but must tolerate variations
+in execution speed, pauses, and retries, and must detect trajectories whose action structure differs
+from the reference.
+To address these challenges, we introduce RoboAtom, a unified resource and construction pipeline
+for time-aligned atomic-action annotations. RoboAtom-Data augments trajectories from 16 sources
+with standardized skill categories, action descriptions, and temporal boundaries, covering 1.45 mil-
+lion trajectories, 6.88 million segments, and 16,882.1 hours (Table 1; Figure 1). Its pipeline com-
+bines manual seed annotation, PhysExtend, a same-task propagation method that localizes bound-
+aries with skill-specific physical cues, and multi-stage quality assessment and correction. We vali-
+date this supervision through automatic annotation and robot control. RoboAtom-Bench provides
+skill-aware temporal evaluation for atomic-action annotation. RoboAtom-Anno, trained on the an-
+notated data, achieves better automatic annotation performance than all evaluated open- and closed-
+source models on the task-disjoint RoboAtom-Bench and the external WGO-Bench (Macrodata
+Labs, 2026). Atomic-action supervision paired with hierarchical execution also improves task suc-
+cess over task-level baselines on LIBERO-Long (Liu et al., 2023), LIBERO-Plus (Fei et al., 2025),
+and RoboTwin (Chen et al., 2025d).
+The main contributions of this paper are:
+• RoboAtom-Data. We introduce 1.45 million robot trajectories with unified, time-aligned atomic-
+action annotations, together with a scalable construction pipeline built around PhysExtend, a
+same-task propagation method guided by skill-specific physical cues.
+• RoboAtom-Bench. We establish an expert-reviewed benchmark that evaluates skill recognition,
+temporal boundary localization, and sequence structure across action-sequence lengths and view-
+ing conditions.
+• Downstream validation. We show that atomic-action supervision yields an annotation model
+that is both more accurate and far cheaper than general video-language models, and improves
+robot task success when paired with hierarchical execution.
+2
+RELATED WORK
+2.1
+ROBOT DATASETS AND SUBTASK ANNOTATIONS
+Robot datasets support policy generalization through diverse embodiments and environments. Open
+X-Embodiment (Open X-Embodiment Collaboration, 2023) pools multi-institution experience;
+BridgeData V2 (Walke et al., 2023) and DROID (Khazatsky et al., 2024) emphasize real-world
+scene and operator diversity; RH20T (Fang et al., 2023) adds force and audio; AgiBot World (Ag-
+iBot World Contributors et al., 2025) and RoboMIND (Wu et al., 2025a) scale standardized col-
+lection; and Galaxea Open-World (Jiang et al., 2025) covers mobile manipulation. LIBERO (Liu
+et al., 2023), RoboCasa (Nasiriany et al., 2024), RoboTwin 2.0 (Chen et al., 2025d), and InternData-
+2
+
+
+A1 (Tian et al., 2025) provide scalable simulated data through procedural generation and domain
+randomization.
+AgiBot World (AgiBot World Contributors et al., 2025), Galaxea (Jiang et al., 2025), RoboInter-
+Data (Li et al., 2026), and BEHAVIOR-1K (Li et al., 2024a) also provide subtask annotations (Ta-
+ble 1), but inconsistent vocabularies, granularity, and temporal coverage prevent direct pooling. For
+example, some RH20T (Fang et al., 2023) annotations combine multiple pick-and-place cycles in-
+volving different colored blocks into a single segment. RoboAtom-Data unifies vocabulary and
+temporal alignment across existing trajectories from 16 sources.
+2.2
+ATOMIC-ACTION ANNOTATION AND EVALUATION
+Atomic-action annotation requires both semantic recognition and temporal localization. Recent
+work on video temporal grounding, including VTimeLLM (Huang et al., 2024), TimeChat (Ren
+et al., 2024), TimeLens (Zhang et al., 2026), and TimeLens2 (Zhu et al., 2026), studies how multi-
+modal LLMs generate time-localized evidence and improve temporal localization quality. These
+methods motivate automatic annotation, while our setting additionally requires a robot-specific
+atomic-action vocabulary and separate evaluation of semantic correctness and temporal boundaries.
+For robot trajectories, Cortex (Peng et al., 2026) uses reference segmentations together with state-
+action and visual features to infer subtask boundaries in other executions. This reuse reduces an-
+notation effort, but variations in execution speed and pauses can complicate boundary alignment.
+WGO-Bench (Macrodata Labs, 2026) evaluates video-to-subtask annotation through temporal seg-
+mentation, label semantics, and joint matching. Its results identify temporal localization as a major
+bottleneck, with brief actions particularly prone to omission. These challenges motivate reliable
+boundary propagation and evaluation protocols that jointly assess action semantics and temporal
+accuracy.
+2.3
+ATOMIC-ACTION SUPERVISION FOR ROBOT LEARNING
+Intermediate representations connect task instructions to continuous actions in hierarchical robot
+learning. RT-H (Belkhale et al., 2024), Embodied Chain-of-Thought (Zawalski et al., 2024), and
+π0.5 (Physical Intelligence et al., 2025) use language motions, intermediate reasoning, or subtask
+prediction to guide action generation. Hi Robot (Shi et al., 2025), GR00T N1 (NVIDIA et al.,
+2025), and RoboBrain (Ji et al., 2025) separate high-level planning from low-level execution, while
+Cortex (Peng et al., 2026) uses canonical skills as its interface. Beyond control, REDS (Kim et al.,
+2025) and SARM (Chen et al., 2025c) use segmented demonstrations or subtask annotations to learn
+stage-aware rewards.
+These works demonstrate the value of intermediate-action supervision, but typically rely on existing
+annotations or construct them for specific models and datasets. Cross-source annotation consis-
+tency and standalone quality evaluation remain less explored. RoboAtom-Data addresses this up-
+stream need by constructing unified, time-aligned annotations across heterogeneous robot datasets
+and evaluating their quality and downstream utility.
+3
+ROBOATOM-DATA
+RoboAtom-Data provides unified atomic-action annotations for 1.45 million robot trajectories from
+16 sources. Figure 2 summarizes its construction: data collection, human-in-the-loop seed annota-
+tion, same-task annotation extension with PhysExtend, and quality control. We describe these stages
+below and analyze the resulting data in Section 3.5.
+3.1
+DATA DEFINITION AND COLLECTION
+Each atomic action is annotated as a segment with three fields: a skill category, an action descrip-
+tion, and start and end frames (Figure 1, center). The skill category is a label shared across sources,
+the action description retains the manipulated object and action details, and the start and end frames
+align both with the trajectory. A new segment starts only when the dominant skill changes; prepara-
+tion, arm repositioning, and transitions are absorbed into the adjacent segment (Appendix A.1).
+3
+
+
+Data Collection
+Annotation and Refinement
+Dataset Construction
+Auto Filter
+Expert Review
+RoboAtom-Bench
+Organize items and prepare drinks
+800 
+Episodes
+500 
+Episodes
+Open wooden cabinet (Frame 0-455)
+Pick up the pudding (Frame 456-852)
+Placing the pudding (Frame 853-1061)
+…
+PhysExtend
+Filter / Revise
+RoboAtom-Data
+Human 
+Review
+Review
+Label
+Human-in-the-loop 
+Annotation
+Expert 
+Review
+Large-scale
+Public Videos
+High-quality
+Private Videos
+Task
+Subtask
+Figure 2: RoboAtom construction pipeline. Model-assisted annotation and human review produce
+seed annotations; PhysExtend and quality control scale them into RoboAtom-Data. Expert review
+establishes the evaluation annotations for RoboAtom-Bench (Section 4).
+The released set retains the full 29-class skill vocabulary; semantically similar actions are grouped
+into the same category, with the specific meaning kept in the action description. The full vocabulary
+is given in Appendix A.3.
+We collect real-robot and high-fidelity simulated data from public datasets and internal recordings,
+retain tasks with multiple repeated demonstrations after screening by embodied-AI practitioners, and
+convert all data to the LeRobot v2.1 format (Cadene et al., 2026). Table 1 compares RoboAtom-Data
+with existing subtask-annotated robot datasets; Appendix A.2 lists all sources and their counting
+rules.
+We reuse available segment annotations from AgiBot World (Beta and 2026), Galaxea Open-World,
+RH20T, and RoboCerebra, and standardize their skill semantics and action granularity. We first use
+a locally deployed Qwen3.8-27B to screen source labels and action descriptions, applying source-
+specific rules where mappings to the unified vocabulary are unambiguous. Composite annotations
+are decomposed using source-specific rules and available temporal evidence. Uncertain cases un-
+dergo visual review with Qwen3.8-27B and targeted human spot checks to identify recurring issues
+and guide rule-based corrections. Cases unresolved by these steps undergo further visual review with
+GPT-5.6-sol to assess action semantics and segmentation granularity. For example, some RH20T
+annotations combine multiple pick-and-place cycles involving different colored blocks into a sin-
+gle segment, requiring finer segmentation to distinguish the constituent atomic actions. Remaining
+uncertain cases are referred to human annotators for final review and correction. Source-specific
+mapping rules are detailed in Appendix A.3.
+Table 1: Robot datasets with subtask annotations. † denotes statistics recomputed by us; source
+versions and counting rules are in Appendix A.2.
+Dataset
+Domain
+Hours Trajectories
+Segments Skills
+Tasks Embod.
+AgiBot World Beta
+Real
+2,976.4
+141,563†
+1,001,552
+77†
+217
+1
+AgiBot World 2026
+Real
+591.6†
+28,331†
+327,355†
+43†
+37†
+1†
+Galaxea Open-World
+Real
+500.0
+19,183†
+108,775†
+58
+150
+1
+RoboInter-Data
+Real
+2,417.1†
+235,880
+752,388
+15
+232
+6
+BEHAVIOR-1K 2026 Sim
+1,952.9
+20,000
+406,341
+35
+100
+1
+RoboAtom-Data
+Mixed
+16,882.1†
+1,446,974† 6,876,282†
+29 3,334†
+32†
+4
+
+
+3.2
+HUMAN-IN-THE-LOOP ANNOTATION
+Human annotators establish the action semantics and temporal boundaries of the seed annotations
+used by PhysExtend. Gemini 3.6 Flash assists by generating ordered candidate segments and initial
+boundaries. Consistent with the findings of Macrodata Labs (2026), we find that contact-sheet inputs
+substantially reduce annotation costs while maintaining annotation quality. We therefore use a fixed
+3 × 4 grid of sampled video frames for subsequent model-assisted annotation and reference-model
+evaluation. Annotators review the original videos, correct skill categories and action descriptions,
+adjust segmentation granularity and step order, and refine the start and end frames of each action.
+Qwen3-VL-235B-A22B-Instruct (Bai et al., 2025) then flags spelling errors and skill–description
+inconsistencies and proposes revisions. Annotators assess these suggestions against the original
+videos and make the final corrections. The resulting human-reviewed annotations serve as refer-
+ences for same-task extension. The human annotation and refinement cost is approximately 100
+USD per source-video hour. Annotation instructions, interfaces, and cleaning rules are provided in
+Appendix A.
+3.3
+PHYSEXTEND: SAME-TASK ANNOTATION EXTENSION
+Repeated executions of a task often share an ordered skill sequence, allowing boundaries from a
+few reference trajectories to be propagated. PhysExtend localizes these boundaries in each target
+trajectory.
+For a target trajectory of length T with a known ordered skill sequence y1:M, we predict internal
+boundaries that satisfy the following constraint:
+0 = b0 < b1 < · · · < bM−1 < bM = T
+(1)
+The problem is modeled as global sequence partitioning with order constraints:
+ˆb = arg min
+b
+M
+X
+m=1
+[Cm(bm−1, bm) + λdDm(bm−1, bm)]
++ λq
+M−1
+X
+m=1
+Qm(bm)
+(2)
+Here, Cm, Dm, and Qm are penalty terms for deviation from the reference position and motion
+progress, for segment duration, and for skill-dependent gripper events, respectively. PhysExtend
+selects ordered boundaries jointly by dynamic programming and then applies physical-event correc-
+tion and monotonic projection. Its physical evidence is derived from state-action signals, including
+motion intensity, pauses, direction changes, gripper state, and holding-state consistency. For multi-
+ple reference trajectories, each reference path is decoded independently and corresponding bound-
+aries are fused before monotonic projection, improving stability while preserving the shared skill
+sequence (Figure 3). Cortex (Peng et al., 2026) instead fits reference feature distributions and can
+miss skill transitions when speed, pauses, or retries change (Figure C.1). Implementation details are
+given in Appendix C.4.
+The extension evaluation contains 100 tasks, each with 5 manually annotated and reviewed trajec-
+tories, and the ordered skill sequence is identical within each task. Given k of them as references,
+the remaining 5 −k trajectories are segmented. Skill F1@0.7 requires that the skill labels agree and
+that the temporal intersection over union is at least 0.7.
+PhysExtend achieves 71.0 Skill F1@0.7 with one reference trajectory, compared with 48.5 for Cor-
+tex, and improves to 79.3 with four references (Figure 3(d)). Using only state-action signals, Phy-
+sExtend processes 15,952 trajectories per CPU hour at a compute cost of 2.8 × 10−5 USD per
+source-video hour (Appendix C.4).
+Temporal overlap alone does not fully capture annotation quality: long segments can retain high
+IoU despite substantial boundary offsets, and some transitions admit multiple reasonable boundary
+placements. We therefore complement automatic metrics with human review, counting an episode
+as correct only when all subtasks have correct semantics and event-aligned segmentation. GPT-5.6-
+sol achieves 46% episode accuracy, a strong result under this strict criterion. PhysExtend reaches
+5
+
+
+Figure 3: Skill-aware boundary evidence and extension performance.
+(a) Gripper-state signals
+aligned with Pick/Place boundaries. (b) Base-motion signals aligned with Move boundaries. (c)
+Skill-feature associations. (d) PhysExtend consistently outperforms Cortex across reference counts;
+shaded bands indicate ±1 standard deviation.
+69% episode accuracy, compared with 37% for Cortex, closely matching its automatic Skill F1@0.7
+score of 71.0. These results suggest that skill-aware physical evidence helps localize skill transitions
+and align predicted boundaries with physical action events (Table 2).
+3.4
+QUALITY CONTROL
+We conduct manual quality checks by sampling 20 trajectories from each dataset–embodiment
+group, examining the correctness of action sequences and temporal boundaries, the consistency
+of action descriptions with the target trajectories, systematic errors in reference annotations, and
+annotation consistency across seeds of the same task. Based on the findings, we improve reference-
+annotation quality, refine the annotation propagation method, and apply a multi-stage review process
+to correct semantic labels.
+Propagation errors mainly arise from differences in execution structure within a task, sensor repre-
+sentations across embodiments, and reference annotations. First, different executions of the same
+task may contain different operation steps. For example, in a sweeping task, some trajectories con-
+tinue by dumping the collected trash into a bin, whereas others end after sweeping. Since the refer-
+ence and target trajectories no longer share the same skill sequence, we exclude such tasks entirely
+from annotation extension. Second, sensor signals do not correspond to physical skills in the same
+way across datasets and embodiments, motivating targeted improvements to temporal alignment.
+For Agilex bimanual robots in the RoboMind datasets, we transfer reference boundaries through
+dynamic time warping of the full joint trajectories to accommodate differences in execution speed.
+For mobile bimanual robots, we additionally combine joint, gripper, and chassis states to identify
+base-motion phases that arm signals alone cannot distinguish. Where action boundaries exhibit sta-
+ble offsets from grasp and release events, we calibrate these offsets using same-task references. We
+also improve reference-sequence selection by jointly considering motion similarity, gripper-event
+counts, and execution duration, and restrict fusion between semantically incompatible references to
+reduce errors caused by differences in action counts, execution order, and annotation granularity.
+Finally, reference annotations are the starting point of PhysExtend, and their quality directly af-
+fects the accuracy of propagated annotations. The main issues are errors in the original annotations
+and inconsistencies across seeds of the same task. Incorrect skill categories, action descriptions, or
+temporal boundaries in a reference can propagate to multiple trajectories of the same task, produc-
+ing systematic errors. We identify and correct these errors through downstream quality checks and
+6
+
+
+Table 2: Annotation extension performance and cost. Episode accuracy (EA) requires all subtasks
+in a trajectory to have correct semantics and segmentation, evaluated on 100 trajectories, one per
+task. Cost is in USD per source-video hour.
+Model
+mIoU ↑F1@0.7 ↑Skill F1@0.7 ↑EA (%) ↑
+Cost ↓
+GPT-4o
+48.2
+20.7
+11.1
+10
+0.888
+Gemini 3.1 Pro
+61.1
+44.9
+39.7
+39
+2.877
+GPT-5.6-sol
+58.9
+37.8
+35.0
+46
+3.510
+Qwen3.8-27B
+46.1
+25.4
+19.1
+25
+0.051
+Cortex
+66.5
+49.8
+48.5
+37
+4.8 × 10−4
+PhysExtend
+76.8
+71.6
+71.0
+69
+2.8 × 10−5
+cross-checks among seeds. Inconsistencies across seeds can also disrupt correspondence between
+reference segments and cause errors in boundary fusion. In our quality checks, the subtask seg-
+mentation accuracy and episode accuracy are 87.6% and 80.5%, respectively, when seed sequences
+are consistent, compared with 79.5% and 57.4% when they are inconsistent. On some simulation
+benchmarks, subtask segmentation accuracy even reached 100% in the sampled trajectories. Such
+inconsistencies can reflect either genuine differences in execution steps or differences in annota-
+tors’ interpretations of the same execution structure. We conduct a second manual quality check
+of annotations with inconsistencies across seeds; for reference trajectories with the same execu-
+tion structure, we standardize skill sequences, segmentation granularity, and boundary criteria. For
+tasks with insufficient reference quality or limited coverage of execution variants, we also manually
+annotate additional reference trajectories.
+Even when reference and target trajectories share the same skill sequence, their manipulated objects,
+colors, or execution order may differ, so action descriptions cannot be copied directly from the ref-
+erences. For example, a reference trajectory may pick up an apple before an orange, while the target
+follows the reverse order; a block-manipulation trajectory may retain the same skill sequence but
+involve blocks of different colors. We first use a locally deployed Qwen3.8-27B to visually check
+annotations against task instructions and multi-view images. GPT-5.6-sol then reviews and cor-
+rects them using same-task reference annotations, the unified skill vocabulary, and field constraints,
+followed by final human verification. Revisions preserve the established action granularity and lan-
+guage style, avoiding unsupported rewrites of reasonable descriptions, such as changing “turn on
+the stove” to “rotate the knob” or merging Pick and Place into Move. Semantic correction preserves
+the original temporal segmentation unless visual evidence reveals an obvious missing segment, extra
+segment, or severe boundary offset, in which case humans adjust the segmentation.
+We require a minimum subtask segmentation accuracy of 85% and episode accuracy of 75% for
+release. We will iteratively correct annotations and reassess their quality, releasing the data only
+after both criteria are met.
+3.5
+DATA STATISTICS AND ANALYSIS
+RoboAtom-Data contains 1,446,974 trajectories, 6,876,282 skill-labeled segments, and 16,882.1
+hours across 16 sources and 3,334 tasks, including approximately 9,375 real-robot hours and 7,508
+simulated hours. It exceeds all compared subtask-annotated datasets in trajectories, segments, hours,
+and tasks (Figure 4(d); Table 1).
+Figures 4(a–c) illustrate diversity in manipulation content and task length. The relatively similar
+word sizes in the annotation word cloud suggest balanced coverage of manipulated objects and
+atomic actions. Trajectory durations range from a few seconds to several minutes, and the number
+of action segments per trajectory ranges from one to more than 50, covering different skills and
+manipulated objects as well as tasks ranging from short interactions to long-horizon, multi-step
+operations.
+Beyond scale, Figures 4(e–f) qualitatively illustrate diversity at both the task and atomic-action lev-
+els. RoboAtom-Data spans broad regions of the task-instruction and action-description projections,
+covering varied task goals as well as object-specific operations. Overlap with other datasets indicates
+shared manipulation semantics, while regions occupied by different sources illustrate complemen-
+tary language coverage. Together, these views highlight the breadth of supervision obtained by
+7
+
+
+Figure 4: Scale and diversity of RoboAtom-Data. (a) Annotation word cloud. (b) Trajectory dura-
+tions. (c) Segments per trajectory. (d) Dataset-scale comparison. (e–f) Task-instruction and action-
+description distributions.
+integrating heterogeneous robot datasets. Per-source statistics and dataset-specific language visual-
+izations are provided in Appendices A.2 and A.6.
+4
+ROBOATOM-BENCH
+RoboAtom-Bench evaluates whether a model can recover atomic-action annotations from robot
+video: which skills occur, in what order, and where each one begins and ends. Annotation difficulty
+grows with the number of actions in a trajectory and changes when a model must combine several
+camera views, so the benchmark separates these conditions into subsets with a shared vocabulary
+and matching protocol.
+4.1
+BENCHMARK CONSTRUCTION AND COMPOSITION
+Given a video and task instruction, a model predicts ordered segments with temporal boundaries,
+skill categories, and action descriptions. From the human-annotated data, we screen 800 candidate
+trajectories by data source, view information, and number of segments. Embodied-data experts
+review their semantics, granularity, and boundaries, retaining 500 trajectories with 4,018 ground-
+truth (GT) segments, which are supplemented with view annotations. The benchmark uses 15 skills
+covering 99.2% of RoboAtom-Data skill-labeled segments (Appendix A.3).
+Short, Medium, and Long contain 200, 100, and 100 trajectories with 1–4, 5–8, and 9–62 GT actions,
+respectively, and examine annotation performance as sequence length grows. Multiview contains
+100 separate trajectories with synchronized camera inputs. Figure 5(d) shows the broader action-
+count distribution of RoboAtom-Bench, with a median of five segments versus two for WGO-Bench
+Robot (Appendix A.5).
+4.2
+EVALUATION METRICS
+An annotation can fail in three ways: its boundaries can be misplaced, its skills can be wrong, or its
+action sequence can have missing, extra, or reordered steps. We therefore report four complementary
+metrics on RoboAtom-Bench (Figure 5(a–c)). Temporal mIoU and temporal F1 evaluate segment
+overlap regardless of skill labels (panel (a)); Skill F1 requires both sufficient temporal overlap and
+matching skill labels (panel (b)); and Edit Score compares skill sequences without using timestamps
+8
+
+
+GT:
+Pred:
+Det.:
+(a)
+GT:
+Pred:
+Det.:
+(b)
+GT:
+Pred:
+Edit:
+(c)
+0
+10
+20
+30
+40
+50
+60
+GT segments
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Cumulative fraction
+RoboAtom-Bench
+WGO-Bench Robot
+(d)
+Short
+Medium
+Long
+Multiview
+GPT-4o
+GPT-5.6-sol
+Gemini 3.1 Pro
+Qwen3.8-27B
+1.70
+1.09
+0.51
+0.87
+1.48
+1.11
+0.64
+0.98
+1.48
+1.05
+0.65
+1.04
+1.51
+1.12
+0.63
+1.14
+0.0
+0.5
+1.0
+1.5
+2.0
+Ratio
+(e)
+Figure 5: (a–c) Illustrations of temporal mIoU/F1, Skill-F1, and Edit. Dark regions indicate un-
+matched predictions or edit operations. (d) Cumulative distributions of GT segment counts. (e)
+Ratios of total predicted to total GT segment counts across RoboAtom-Bench subsets.
+(panel (c)). For GT interval Gi and prediction Pj, we compute temporal overlap and mIoU as
+follows:
+tIoU(Gi, Pj) = |Gi ∩Pj|
+|Gi ∪Pj|,
+mIoU =
+1
+NG
+NG
+X
+i=1
+tIoU(Gi, Pπ(i))
+(3)
+Here, NG is the number of GT segments pooled over all episodes and π is an order-preserving
+one-to-one alignment maximizing total IoU, independently of skill labels; unmatched GT segments
+contribute zero. Both F1 metrics pool TP, FP, and FN across episodes, then compute the score as
+follows:
+F1 =
+2TP
+2TP + FP + FN
+(4)
+Each F1 metric builds its own matches. Temporal F1 uses an order-preserving one-to-one alignment
+that maximizes the number of pairs with IoU at least threshold τ, regardless of skill. Skill F1 follows
+the segmental F1 of Lea et al. (2017) as implemented in MS-TCN (Farha & Gall, 2019): predictions
+are processed in temporal order, and each is matched to its highest-IoU GT segment of the same
+skill if that IoU is at least τ and the GT segment is not already matched. Unmatched predictions and
+GT segments are false positives and false negatives. The main results use τ = 0.7.
+Edit compares skill sequences SP and SG after collapsing adjacent identical labels:
+Edit = 100
+
+1 −
+dLev(SP , SG)
+max(|SP |, |SG|)
+
+(5)
+Here, dLev is the Levenshtein distance, following the segmental edit score of Lea et al. (2017). Edit
+measures skill insertions, deletions, and substitutions independently of temporal boundaries and is
+averaged over episodes. mIoU and both F1 scores are calculated on a 0–1 scale and multiplied by
+100 when reported; Edit Score is defined directly on a 0–100 scale. Implementation details are in
+Appendix B.5.
+4.3
+BENCHMARK ANALYSIS
+We analyze four reference models on RoboAtom-Bench: GPT-4o, GPT-5.6-sol, Gemini 3.1 Pro, and
+Qwen3.8-27B.
+Reference models can recover skill order while missing precise action boundaries. At the benchmark
+level, GPT-5.6-sol, the strongest reference model, scores 63.4 on Edit and 28.0 on temporal F1@0.7.
+One possible explanation is that video-level descriptions used to train many video LLMs identify
+what happens without marking when each event begins and ends; such supervision may support
+semantic recognition while leaving precise temporal segmentation weak (Huang et al., 2024).
+Segmentation granularity also shifts systematically with sequence length (Figure 5(e)). The four
+analyzed models predict 1.48–1.70 times the GT segment count on Short but only 0.51–0.65 times on
+Long. Inspected Short cases include extra segments and joint actions split into multiple predictions;
+Long cases include successive actions merged into one segment. Long trajectories are also longer
+on average (99 versus 13 seconds for Short; Appendix A.5) and contain more actions shorter than
+two seconds (21.8% versus 11.7%). At the shared 2-FPS input rate, these brief actions span only a
+few sampled frames, so missed transitions and timing errors may contribute to merged segments and
+lower overlap. At the same time, compressing longer videos into limited visual tokens can lose fine
+temporal detail, which may be another reason for merged predictions on Long (Ren et al., 2024).
+9
+
+
+Atomic Action
+Conditioned Policy
+Current RGB Obs. 
+Instruction
+Pick up the black 
+bowl from table 
+center and place 
+it on the plate. 
+History RGB Obs. 
+Low-Level
+Controller
+High Freq.
+Reasoning
+& Planning
+Mid Freq.
+Low Freq.
+Action chunk
+Execution Rollout
+Robot State
+𝑶𝒕"𝟐
+𝑶𝒕"𝟒
+𝑶𝒕"𝟔
+𝑶𝒕"𝟖
+System 2
+System 1
+𝑶𝒕'𝟐𝟎~𝑶𝒕'𝟏
+RAG
+𝑶%
+Retrieved plan
+Task
+[Skill] Subtask
+…
+Figure 6: Dual-system execution. System 2 uses a task-plan prior, visual observations, and execution
+history to select an atomic-action instruction. System 1 conditions π0.5 on that instruction to produce
+robot actions; subsequent observations inform the next planning decision.
+5
+LEARNING WITH ATOMIC-ACTION SUPERVISION
+We use the time-aligned annotations in RoboAtom-Data (Section 3) as prediction targets for auto-
+matic video annotation and as intermediate instructions for robot control.
+5.1
+ROBOATOM-ANNO: AUTOMATIC ATOMIC-ACTION ANNOTATION
+Starting from Qwen3.5-9B (Qwen Team, 2026), we perform robot-domain mid-training with
+gripper-state question answering, object grounding, spatial reasoning, and action planning from
+images or frame sequences, using 3,084.1 GPU hours on 48 GPUs. We then fine-tune the model
+on a task-sampled subset of RoboAtom annotations to generate segment sequences from complete
+videos for 500 steps, using 27.7 GPU hours on 8 GPUs.
+Finally, we optimize annotation quality with GRPO (Shao et al., 2024), using 364.5 GPU hours on
+16 GPUs. Training videos are stratified by offline prediction quality, emphasizing medium and hard
+cases while retaining easy examples. For each video, multiple candidate annotations are sampled
+and scored against the reference with the reward:
+R = λtemporalRtemporal + λsoftRsoft + λeditRedit + λformatRformat
+(6)
+Here, Rtemporal rewards ordered temporal matches, Rsoft measures continuous temporal overlap,
+Redit measures skill-sequence edit similarity, and Rformat checks parsing and field constraints.
+Data construction is detailed in Appendix A.4; training settings and reward weights are in Ap-
+pendices B.2, B.1, and B.3.
+5.2
+DUAL-SYSTEM POLICY LEARNING AND EXECUTION
+Inspired by Hi Robot (Shi et al., 2025), we use atomic-action supervision in a dual-system archi-
+tecture (Figure 6). During training, each observation–action pair receives the skill label and action
+description of its covering segment. Together with the task instruction, these condition the System 1
+policy, which we obtain by fine-tuning π0.5 (Physical Intelligence et al., 2025) with OpenPI (Physi-
+cal Intelligence, 2025).
+At deployment, System 2 supplies the intermediate instructions required by the trained policy. A
+task-plan prior from the task knowledge base provides candidate skills and action descriptions,
+which the Qwen3.8-27B planner combines with visual observations and execution history to se-
+lect the current instruction. System 1 executes the selected instruction through action chunks, and
+the resulting observations guide System 2 in retaining the current instruction or switching to another
+atomic action. Implementation details are in Appendix B.4.
+5.3
+ANNOTATION EXPERIMENTS
+We compare RoboAtom-Anno with the four reference models of Section 4.3 and the base Qwen3.5-
+9B on RoboAtom-Bench and WGO-Bench Robot. RoboAtom-Bench tasks are excluded from train-
+10
+
+
+ing (Appendix A.4). On WGO-Bench Robot, we report mIoU and temporal F1@0.7 under its open-
+vocabulary annotations. Evaluation settings are given in Appendix B.5.
+The RoboAtom-Anno panel of Figure 1 traces Skill F1@0.7 across training configurations. From
+3.5 for the base model, SFT on noisy open-source annotations reaches 6.6, and vocabulary alignment
+with ambiguity filtering raises it to 17.1 (Appendix A.4). Replacing these with RoboAtom supervi-
+sion and training language-only LoRA reaches 23.0, comparable to GPT-5.6-sol (21.4). Adopting
+the best-performing SFT configuration further raises Skill F1@0.7 to 24.2 (Appendix C.1).
+Initializing from robot-domain mid-training and applying the same SFT configuration raises Skill
+F1@0.7 from 24.2 to 26.9 and mIoU from 52.9 to 54.6 (Appendix C.2). Continuing with RLVR us-
+ing GRPO raises Skill F1@0.7 to 30.1 and temporal F1@0.7 from 35.5 to 41.0, while the predicted-
+to-GT segment-count ratio decreases from 1.20 to 0.99.
+Table 3: Annotation performance and inference cost (USD per source-video hour; Appendix D.1).
+Model
+RoboAtom-Bench
+WGO-Bench Robot
+mIoU ↑F1@0.7 ↑Skill F1@0.7 ↑Edit ↑Cost ↓mIoU ↑F1@0.7 ↑Cost ↓
+GPT-4o
+31.5
+13.9
+7.2
+47.7
+0.971
+46.1
+14.6
+0.800
+GPT-5.6-sol
+44.0
+28.0
+21.4
+63.4
+4.330
+41.9
+31.3
+3.375
+Gemini 3.1 Pro
+42.5
+24.4
+16.1
+61.8
+4.516
+52.1
+29.6
+4.389
+Qwen3.8-27B
+38.4
+20.1
+10.9
+56.6
+0.103
+51.3
+24.3
+0.096
+Qwen3.5-9B
+9.6
+6.2
+3.5
+28.7
+0.008
+12.8
+1.7
+0.007
+RoboAtom-Anno-9B
+55.1
+41.0
+30.1
+76.7
+0.006
+61.7
+48.3
+0.004
+RoboAtom-Anno-27B
+56.4
+43.2
+33.8
+76.8
+0.078
+66.0
+49.2
+0.054
+The final RoboAtom-Anno-9B outperforms all reference models on every reported quality metric at
+the lowest inference cost (Table 3). On RoboAtom-Bench, it reaches 30.1 Skill F1@0.7 versus 21.4
+for GPT-5.6-sol, at 0.006 versus 4.330 USD per video hour (Appendix D.1). Results by RoboAtom-
+Bench subset are provided in Appendix C.3.
+On WGO-Bench Robot, RoboAtom-Anno-9B reaches 48.3 temporal F1@0.7 versus 31.3 for the
+strongest reference model, a gain of 17.0 points. On WGO-Bench Ego, it reaches 21.1 versus the
+best reference result of 14.1.
+To explore whether our training recipe benefits from a stronger pretrained backbone, we also train
+RoboAtom-Anno-27B from Qwen3.8-27B using the same recipe. It achieves 33.8 Skill F1@0.7 on
+RoboAtom-Bench and 49.2 temporal F1@0.7 on WGO-Bench Robot, improving over the 9B variant
+by 3.7 and 0.9 points, respectively. On WGO-Bench Ego, temporal F1@0.7 increases from 21.1 to
+28.3. These results suggest that a stronger pretrained backbone can further improve annotation
+quality and transfer to egocentric human manipulation videos.
+5.4
+ROBOT CONTROL EXPERIMENTS
+We evaluate long-horizon control on LIBERO-Long (Liu et al., 2023), robustness to perturbations
+on LIBERO-Plus (Fei et al., 2025), and bimanual manipulation under Clean and Random conditions
+on RoboTwin (Chen et al., 2025d). We compare task-level post-training and end-to-end execution
+of π0.5 with atomic-action-conditioned post-training and System 2 scheduling at inference. Both
+settings use the same post-training budget, observation space, and action space within each bench-
+mark. Image augmentation reduced baseline performance on LIBERO-Long and RoboTwin Clean
+in our control experiments. We therefore train both methods without image augmentation (Appen-
+dices C.5–C.6).
+11
+
+
+Table 4: Downstream success rates (%) on LIBERO, LIBERO-Plus, and RoboTwin. LIBERO-Plus
+Overall is the success rate over all 10,030 tasks; RoboTwin Avg. is the Clean/Random mean.
+Method
+LIBERO
+LIBERO-Plus
+RoboTwin
+Long ↑
+Spatial ↑
+Object ↑
+Goal ↑
+Long ↑
+Overall ↑
+Clean ↑
+Random ↑
+Avg. ↑
+π0.5
+95.00
+93.01
+85.23
+79.93
+78.56
+84.05
+80.70
+48.04
+64.37
+Our method
+98.20
+92.46
+91.86
+86.34
+82.29
+88.18
+82.02
+50.32
+66.17
+Table 4 shows that our method improves LIBERO-Long success by 3.20 percentage points to
+98.20%, supporting the benefit of atomic-action-conditioned training and hierarchical execution for
+long-horizon tasks. On LIBERO-Plus, overall success increases by 4.13 points, with gains of 6.63,
+6.41, and 3.73 points on Object, Goal, and Long, respectively. These improvements suggest bet-
+ter adaptation to changes in objects and goals, alongside more reliable long-horizon execution. On
+RoboTwin, success improves by 1.32 points under Clean and 2.28 points under Random, raising the
+average by 1.80 points to 66.17%. The gains across both settings extend the benefits to bimanual
+manipulation.
+6
+LIMITATIONS
+Our evaluation is limited in training scope and data coverage. We have not yet verified the role of
+atomic-action supervision in large-scale policy pretraining. Scaling real-robot data collection also
+requires substantial hardware and human effort, while egocentric human video, whose volume far
+exceeds that of robot data, has not yet been included. Extending to this source poses a temporal-
+granularity challenge: human atomic actions are often brief and fragmented, with some lasting less
+than one second, making their boundaries difficult to localize at the current sampling rate. Robot
+supervision provides a useful starting point, but adapting the approach to human video may require
+a coarser definition of atomic actions.
+7
+CONCLUSION
+We presented RoboAtom, which addresses missing and inconsistent subtask annotations across
+heterogeneous robot datasets. RoboAtom-Data unifies action semantics and temporal boundaries
+through a shared annotation protocol, human annotation, same-task propagation with PhysExtend,
+and multi-stage quality assessment and correction. RoboAtom-Bench provides skill-aware temporal
+evaluation of atomic-action annotation. Experiments demonstrate the resulting data’s value in two
+applications: RoboAtom-Anno achieves better automatic annotation performance than the evaluated
+open- and closed-source models, while atomic-action supervision paired with hierarchical execution
+improves robot task success over task-level baselines.
+REFERENCES
+AgiBot World Contributors, Qingwen Bu, Jisong Cai, et al.
+AgiBot world colosseo: A large-
+scale manipulation platform for scalable and intelligent embodied systems.
+arXiv preprint
+arXiv:2503.06669, 2025. URL https://arxiv.org/abs/2503.06669.
+Arthur Allshire, Himanshu Gaurav Singh, Ritvik Singh, et al. Scalable behavior cloning with open
+data, training, and evaluation. arXiv preprint arXiv:2606.27375, 2026.
+Shuai Bai et al. Qwen3-vl technical report. arXiv preprint arXiv:2511.21631, 2025.
+Suneel Belkhale, Tianli Ding, Ted Xiao, Pierre Sermanet, Quon Vuong, Jonathan Tompson, Yevgen
+Chebotar, Debidatta Dwibedi, and Dorsa Sadigh. RT-H: Action hierarchies using language. arXiv
+preprint arXiv:2403.01823, 2024. URL https://arxiv.org/abs/2403.01823.
+Remi Cadene et al. Lerobot: An open-source library for end-to-end robot learning. In International
+Conference on Learning Representations, 2026.
+12
+
+
+Junting Chen, Haotian Liang, et al. Owmm-agent: Open world mobile manipulation with multi-
+modal agentic data synthesis. arXiv preprint arXiv:2506.04217, 2025a.
+Kaiyuan Chen, Shuangyu Xie, Zehan Ma, Pannag R Sanketi, and Ken Goldberg. Robo2vlm: Vi-
+sual question answering from large-scale in-the-wild robot manipulation datasets, 2025b. URL
+https://arxiv.org/abs/2505.15517.
+Qianzhong Chen, Justin Yu, Mac Schwager, Pieter Abbeel, Yide Shentu, and Philipp Wu.
+SARM: Stage-Aware reward modeling for long horizon robot manipulation.
+arXiv preprint
+arXiv:2509.25358, 2025c. URL https://arxiv.org/abs/2509.25358.
+Tianxing Chen, Zanxin Chen, Baijun Chen, et al. RoboTwin 2.0: A scalable data generator and
+benchmark with strong domain randomization for robust bimanual robotic manipulation. arXiv
+preprint arXiv:2506.18088, 2025d. URL https://arxiv.org/abs/2506.18088.
+Tianxing Chen, Yue Chen, et al. Robodojo: A unified sim-and-real benchmark for comprehensive
+evaluation of generalist robot manipulation policies. arXiv preprint arXiv:2607.04434, 2026.
+Yi Chen, Yuying Ge, Yixiao Ge, Mingyu Ding, Bohao Li, Rui Wang, Ruifeng Xu, Ying Shan, and
+Xihui Liu. EgoPlan-Bench: Benchmarking multimodal large language models for Human-Level
+planning. arXiv preprint arXiv:2312.06722, 2023. URL https://arxiv.org/abs/2312.
+06722.
+Matt Deitke et al. Molmo and pixmo: Open weights and open data for state-of-the-art multimodal
+models. arXiv preprint arXiv:2409.17146, 2024.
+Zhiwen Fan et al. Vlm-3r: Vision-language models augmented with instruction-aligned 3d recon-
+struction. In IEEE/CVF Conference on Computer Vision and Pattern Recognition, 2026.
+Hao-Shu Fang, Hongjie Fang, Zhenyu Tang, Jirong Liu, Chenxi Wang, Junbo Wang, Haoyi Zhu,
+and Cewu Lu. RH20T: A comprehensive robotic dataset for learning diverse skills in One-Shot.
+arXiv preprint arXiv:2307.00595, 2023. URL https://arxiv.org/abs/2307.00595.
+Yazan Abu Farha and Juergen Gall. MS-TCN: Multi-Stage temporal convolutional network for ac-
+tion segmentation. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR), 2019. URL https://arxiv.org/abs/1903.01945.
+Senyu Fei, Siyin Wang, Junhao Shi, et al. LIBERO-Plus: In-depth robustness analysis of Vision-
+Language-Action models. arXiv preprint arXiv:2510.13626, 2025. URL https://arxiv.
+org/abs/2510.13626.
+Ning Gao, Jinliang Zheng, et al. Ebench: Elemental diagnosis of generalist mobile manipulation
+policies. arXiv preprint arXiv:2606.18239, 2026.
+Songhao Han, Boxiang Qiu, Yue Liao, Siyuan Huang, Chen Gao, Shuicheng Yan, and Si Liu. Robo-
+Cerebra: A large-scale benchmark for long-horizon robotic manipulation evaluation. In Advances
+in Neural Information Processing Systems (NeurIPS), 2025. URL https://arxiv.org/
+abs/2506.06677.
+Chengkai Hou, Kun Wu, Jiaming Liu, Zhengping Che, et al. Robomind 2.0: A multimodal, bi-
+manual mobile manipulation dataset for generalizable embodied intelligence.
+arXiv preprint
+arXiv:2512.24653, 2025.
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang,
+and Weizhu Chen. Lora: Low-rank adaptation of large language models. In International Con-
+ference on Learning Representations, 2022.
+Bin Huang, Xin Wang, Hong Chen, Zihan Song, and Wenwu Zhu. VTimeLLM: Empower LLM
+to grasp video moments. In Proceedings of the IEEE/CVF Conference on Computer Vision and
+Pattern Recognition (CVPR), 2024. URL https://arxiv.org/abs/2311.18445.
+Yuheng Ji, Huajie Tan, Jiayu Shi, et al. RoboBrain: A unified brain model for robotic manipulation
+from abstract to concrete. arXiv preprint arXiv:2502.21257, 2025. URL https://arxiv.
+org/abs/2502.21257.
+13
+
+
+Tao Jiang, Tianyuan Yuan, Yicheng Liu, Chenhao Lu, Jianning Cui, Xiao Liu, Shuiqi Cheng, Jiyang
+Gao, Huazhe Xu, and Hang Zhao. Galaxea Open-World dataset and G0 Dual-System VLA model.
+arXiv preprint arXiv:2509.00576, 2025. URL https://arxiv.org/abs/2509.00576.
+Alexander Khazatsky, Karl Pertsch, Suraj Nair, et al. DROID: A Large-Scale In-The-Wild robot
+manipulation dataset. arXiv preprint arXiv:2403.12945, 2024. URL https://arxiv.org/
+abs/2403.12945.
+Changyeon Kim, Minho Heo, Doohyun Lee, Jinwoo Shin, Honglak Lee, Joseph J. Lim, and Kimin
+Lee.
+Subtask-Aware visual reward learning from segmented demonstrations.
+arXiv preprint
+arXiv:2502.20630, 2025. URL https://arxiv.org/abs/2502.20630.
+Colin Lea, Michael D. Flynn, René Vidal, Austin Reiter, and Gregory D. Hager. Temporal convolu-
+tional networks for action segmentation and detection. In Proceedings of the IEEE Conference on
+Computer Vision and Pattern Recognition (CVPR), 2017. URL https://arxiv.org/abs/
+1611.05267.
+Chengshu Li, Ruohan Zhang, Josiah Wong, Cem Gokmen, Sanjana Srivastava, Roberto Martín-
+Martín, et al. Behavior-1k: A human-centered, embodied ai benchmark with 1,000 everyday
+activities and realistic simulation. arXiv preprint arXiv:2403.09227, 2024a.
+Hao Li et al. Robointer: A holistic intermediate representation suite towards robotic manipulation.
+arXiv preprint arXiv:2602.09973, 2026.
+Kanxue Li et al. Muep: A multimodal benchmark for embodied planning with foundation models.
+In International Joint Conference on Artificial Intelligence, pp. 129–138, 2024b.
+Zhenyi Liao et al.
+Improved visual-spatial reasoning via r1-zero-like training.
+arXiv preprint
+arXiv:2504.00883, 2025.
+Bo Liu, Yifeng Zhu, Chongkai Gao, Yihao Feng, Qiang Liu, Yuke Zhu, and Peter Stone. LIBERO:
+Benchmarking knowledge transfer for lifelong robot learning. arXiv preprint arXiv:2306.03310,
+2023. URL https://arxiv.org/abs/2306.03310.
+Gen Luo et al. Visual embodied brain: Let multimodal large language models see, think, and control
+in spaces. arXiv preprint arXiv:2506.00123, 2025.
+Macrodata Labs. Segmenting robot video into actionable subtasks (WGO-Bench). https://
+macrodata.co/blog/annotating-robot-video-subtasks, 2026. Blog post.
+Yao Mu et al.
+Embodiedgpt: Vision-language pre-training via embodied chain of thought.
+In
+Advances in Neural Information Processing Systems, 2023.
+Soroush Nasiriany, Abhiram Maddukuri, Lance Zhang, Adeet Parikh, Aaron Lo, Abhishek Joshi,
+Ajay Mandlekar, and Yuke Zhu. RoboCasa: Large-Scale simulation of everyday tasks for gen-
+eralist robots. In Robotics: Science and Systems (RSS), 2024. URL https://arxiv.org/
+abs/2406.02523.
+NVIDIA, Johan Bjorck, et al. GR00T N1: An open foundation model for generalist humanoid
+robots. arXiv preprint arXiv:2503.14734, 2025. URL https://arxiv.org/abs/2503.
+14734.
+Open X-Embodiment Collaboration. Open X-Embodiment: Robotic learning datasets and RT-X
+models. arXiv preprint arXiv:2310.08864, 2023. URL https://arxiv.org/abs/2310.
+08864.
+Kun Ouyang et al.
+Spacer:
+Reinforcing mllms in video spatial reasoning.
+arXiv preprint
+arXiv:2504.01805, 2025.
+Jiaqi Peng, Xiqian Yu, Delin Feng, et al. Cortex: A bidirectionally aligned embodied agent frame-
+work for long-horizon manipulation. arXiv preprint arXiv:2607.05377, 2026. URL https:
+//arxiv.org/abs/2607.05377.
+14
+
+
+Physical Intelligence.
+OpenPI.
+https://github.com/Physical-Intelligence/
+openpi, 2025. Open-source software repository.
+Physical Intelligence, Kevin Black, Noah Brown, et al. π0.5: a Vision-Language-Action model with
+Open-World generalization. arXiv preprint arXiv:2504.16054, 2025. URL https://arxiv.
+org/abs/2504.16054.
+Qwen Team. Qwen3.5: Towards native multimodal agents. https://qwen.ai/blog?id=
+qwen3.5, 2026.
+Vignesh Ramanathan et al. Paco: Parts and attributes of common objects. In IEEE/CVF Conference
+on Computer Vision and Pattern Recognition, 2023.
+Shuhuai Ren, Linli Yao, Shicheng Li, Xu Sun, and Lu Hou. TimeChat: A time-sensitive multimodal
+large language model for long video understanding. In Proceedings of the IEEE/CVF Conference
+on Computer Vision and Pattern Recognition (CVPR), 2024. URL https://arxiv.org/
+abs/2312.02051.
+Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, et al. Deepseekmath: Pushing
+the limits of mathematical reasoning in open language models. arXiv preprint arXiv:2402.03300,
+2024.
+Lucy Xiaoyang Shi, Brian Ichter, Michael Equi, et al. Hi robot: Open-Ended instruction follow-
+ing with hierarchical Vision-Language-Action models. In International Conference on Machine
+Learning (ICML), 2025. URL https://arxiv.org/abs/2502.19417.
+Yang Tian, Yuyin Yang, Yiman Xie, et al. InternData-A1: Pioneering High-Fidelity synthetic data
+for pre-training generalist policy. arXiv preprint arXiv:2511.16651, 2025. URL https://
+arxiv.org/abs/2511.16651.
+Homer Walke, Kevin Black, Abraham Lee, et al. BridgeData V2: A dataset for robot learning
+at scale. arXiv preprint arXiv:2308.12952, 2023. URL https://arxiv.org/abs/2308.
+12952.
+Kun Wu, Chengkai Hou, Jiaming Liu, et al. RoboMIND: Benchmark on multi-embodiment intel-
+ligence normative data for robot manipulation. In Robotics: Science and Systems (RSS), 2025a.
+URL https://arxiv.org/abs/2412.13877.
+Shihan Wu et al. Robocoin: An open-sourced bimanual robotic data collection for integrated ma-
+nipulation. arXiv preprint arXiv:2511.17441, 2025b.
+Rui Yang et al. Embodiedbench: Comprehensive benchmarking multi-modal large language models
+for vision-driven embodied agents. In International Conference on Machine Learning, 2025.
+Michał Zawalski, William Chen, Karl Pertsch, Oier Mees, Chelsea Finn, and Sergey Levine. Robotic
+control via embodied Chain-of-Thought reasoning. arXiv preprint arXiv:2407.08693, 2024. URL
+https://arxiv.org/abs/2407.08693.
+Jun Zhang, Teng Wang, Yuying Ge, Yixiao Ge, Xinhao Li, Ying Shan, and Limin Wang. Timelens:
+Rethinking video temporal grounding with multimodal llms. arXiv preprint arXiv:2512.14698,
+2026. URL https://arxiv.org/abs/2512.14698.
+Yuze Zhao et al.
+Swift: A scalable lightweight infrastructure for fine-tuning.
+arXiv preprint
+arXiv:2408.05517, 2024.
+Yaowei Zheng, Richong Zhang, Junhao Zhang, Yanhan Ye, Zheyan Luo, Zhangchi Feng, and
+Yongqiang Ma.
+Llamafactory: Unified efficient fine-tuning of 100+ language models, 2024.
+URL https://arxiv.org/abs/2403.13372.
+Enshen Zhou et al. Roborefer: Towards spatial referring with reasoning in vision-language models
+for robotics. In Advances in Neural Information Processing Systems, 2025.
+Yuhan Zhu, Changlian Ma, Xiangyu Zeng, Xinhao Li, Zhiqiu Zhang, Songze Li, Jun Zhang, Tianxi-
+ang Jiang, Yuandong Yang, Ziang Yan, Zikang Wang, Xinyu Chen, Haoran Chen, Shaowei Zhang,
+and Limin Wang. Timelens2: Generalist video temporal grounding with multimodal llms. arXiv
+preprint arXiv:2607.17423, 2026. URL https://arxiv.org/abs/2607.17423.
+15
+
+
+A
+DATA AND ANNOTATION SPECIFICATION
+A.1
+HUMAN AND MODEL COLLABORATIVE ANNOTATION PIPELINE
+Pre-annotation is produced by Gemini 3.6 Flash, which generates atomic-action segments and initial
+boundaries from the video and the task description; the prompt used is given below.
+Analyze the robotic-manipulation video and return atomic action segments.
+Input:
+- sample_id: ${sample_id}
+- total_frames: ${total_frames}
+- fps: ${fps}
+- task_instruction: ${task_instruction}
+- allowed_skills: [Pick, Place, Handover, Move, Open, Close, Push, Pull, Press, Rotate, Screw,
+Plug, Pour, Fill, Scoop, Stir, Dip, Shake, Fold, Tie, Wipe, Sweep, Wash, Brush, Cut,
+Peel, Strike, Scan]
+Use the frame IDs shown in the images. Frame ranges are closed and inclusive.
+Rules:
+1. Cover every frame from 0 through ${last_frame} exactly once. Segments must be ordered and
+contiguous: each start_frame equals the previous end_frame + 1.
+2. Split only when the dominant atomic skill changes. Do not split tiny transitions.
+3. Absorb preparation, arm repositioning, transitions, and idle frames into the nearest
+meaningful action. Never output Static.
+4. Emit Pick when grasp changes from not holding to holding, and Place when a held object is
+released. Keep them separate from subsequent actions; for example: Pick tool -> Sweep/
+Wipe -> Place tool.
+5. Move means physical robot-base/chassis translation only. Arm reaching, lifting, lowering,
+alignment, and retraction belong to the neighboring manipulation.
+6. In bimanual scenes, label the dominant active manipulation rather than passive holding or
+stabilization. Use Handover only for a direct transfer between hands/arms.
+7. Use Pull/Push for sliding drawers. Use Open/Close for hinged or articulated doors, lids,
+covers, caps, or flaps. Treat one continuous opening or closing motion as one segment.
+8. Each segment has exactly one allowed skill. Decompose composite behaviors. If the video has
+one meaningful action, return one segment covering all frames.
+Examples:
+- Pick: "picks up the sponge" -> Wipe: "wipes the table" -> Place: "places the sponge on the
+tray".
+- Pull: "pulls open the drawer"; Push: "pushes the drawer closed".
+- Do not create segments such as "approaches the sponge", "moves the arm", or "remains idle".
+Return valid JSON only, with no markdown or extra text:
+{
+"sample_id": "${sample_id}",
+"nframes": ${total_frames},
+"fps": ${fps},
+"task": "Overall task description in English",
+"segments": [
+{
+"seg_id": 0,
+"start_frame": 0,
+"end_frame": ${last_frame},
+"subtask": "short English action",
+"primitive_skill": "One allowed atomic skill"
+}
+]
+}
+primitive_skill must exactly match an allowed skill, and seg_id must be sequential from 0.
+For human annotation and review, annotators correct the action descriptions, categories, and bound-
+aries after pre-annotation in the interface shown in Figure A.1.
+After manual correction, Qwen3-VL-235B-A22B-Instruct proposes revisions based on the video
+and the current annotation; the review interface is shown in Figure A.2, and the review prompt is
+given below. Idle and Recover in the prompt are intermediate processing labels: at release, Idle
+keeps its time interval and text but has an empty skill field and is not counted among valid action
+segments or skill counts, and Recover is assigned to the corresponding category according to the
+action actually performed. The released set uses the 29-class vocabulary of Appendix A.3.
+You are a strict subtask-local reviewer for human subtask annotations of a robot manipulation
+video.
+16
+
+
+Figure A.1: Atomic-action annotation interface.
+Review only annotation quality. Do not grade delivery time, service plan, or aesthetics.
+First read the timeline and understand the episode flow, but judge each segment locally.
+For a specific segment, the primary evidence is that segment plus its same-object Pick/Place
+pair.
+Do not use later unrelated objects, global bin visibility, or inventory context alone to
+overturn a local segment.
+Input:
+- sample_id: <sample_id>
+- task: <task_text>
+- total_frames: <total_frames>
+- fps: <fps>
+- review_pass: <review_pass>
+- available_view_keys: <available_view_keys_json>
+- allowed_skills: <allowed_skills_json>
+Human annotation segments use inclusive frame ranges:
+<segments_json>
+Evidence package:
+- The first attached image is a timeline overview with segment ranges, skills, action text,
+and boundaries.
+- The remaining contact-sheet images contain frames sampled strictly every N frames, where N
+is configured by --frame-stride.
+- No segment-internal key frames or boundary-window frames are attached in this mode.
+- Use the frame manifest to map each tile to source frame id, segment id, view key, and stride
+role.
+Evidence reading guidance:
+Stride-image evidence reading rules:
+- Treat the dense stride frames as a frame-by-frame record. Do not decide object identity from
+a single static tabletop frame.
+- If multiple views are available, compare tiles with the same source frame id across views
+before changing the annotation.
+- Spend most of your attention on tiles where the gripper is visible or about to enter/leave
+the frame. Tiles with no gripper are mostly background context and should not dominate
+the decision.
+- For white/light paper, tissue, wrappers, bags, or cloth, inspect the object touching or held
+by the gripper very carefully. Small white objects on a dark gripper can be low-contrast
+; do not miss a white object simply because it is small, partially occluded, or near the
+gripper edge.
+- When judging color, prioritize the object in or immediately under the gripper during grasp,
+lift, carry, and release. A white object on the gripper is stronger evidence than a
+similar white object remaining on the table.
+- For every Pick/Place pair, first build a manipulated-object trace: before contact -> gripper
+closure/contact -> object lifted or stably held -> carried object -> release/after-
+release.
+- Identify object color/material from the object inside the gripper during lift, transport,
+and immediately before release. This gripper-held evidence is stronger than what remains
+on the table.
+17
+
+
+- To change a color/material/object name, require held-object evidence from the Pick/Place
+pair, preferably after lift and before release. A claim based only on which object
+remains on the table is not enough.
+- A table becoming empty is not proof that later Pick/Place segments are hallucinated. Check
+whether the gripper is already holding an object, whether the object is near the bin, or
+whether a failed/drop/retry sequence is visible.
+- A similar object still visible on the table is not proof that the annotated object was not
+picked. There may be duplicates, partial occlusion, or a visually similar object; use
+contact and motion continuity.
+- Similar-looking objects are separate instances. If two white/light crumpled papers, tissues,
+bags, wrappers, or cloth pieces are visible, track the specific instance by its initial
+position, gripper contact point, carried trajectory, and release location.
+- Do not claim a placed object was returned to the table merely because another similar white/
+light object remains on the table. That remaining object may be a different instance.
+- When a Pick/Place pair handles one of multiple similar objects, decide success/failure from
+whether the held instance leaves the gripper at the annotated target, not from whether a
+lookalike is still visible elsewhere.
+- Do not swap colors between adjacent paper/tissue/plastic objects by inventory reasoning.
+Only swap object names when the grasped/held object across the local Pick/Place pair
+clearly has the other color.
+- Small crumpled paper, tissue, bags, and wrappers can look different under gripper occlusion,
+motion blur, or shadows. If the held object's color is not clearly identifiable, keep
+the original annotation.
+- Do not delete or merge retry Pick/Place segments only because the table looks empty after an
+attempted placement. If the gripper is holding, dropping, re-grasping, or carrying an
+object, keep the corresponding atomic segments.
+- Conversely, do not invent a failed Pick/Place retry from brief hovering, occlusion, dragging
+, near-table motion, or a momentary pause. A failed attempt requires clear evidence that
+the gripper opens/releases the held instance, the instance is no longer held, and a later
+distinct grasp occurs.
+- When the contact sheets show conflicting tabletop context and gripper-held evidence, prefer
+the gripper-held evidence. If the held object is too small, occluded, or out of view,
+keep the original annotation instead of an incorrect repair.
+Segment evidence frame manifest:
+<segment_manifest_json>
+Global episode evidence frame manifest. Use these only as orientation/background, not as
+standalone proof of an object/bin error:
+<global_manifest_json>
+Judge whether the human annotation is correct along two axes, using subtask-local evidence:
+1. Description accuracy: skill, action_text, object identity, target/bin/container, and
+wording.
+2. Segmentation accuracy: whether each segment's dominant atomic skill is coherent and
+adjacent boundaries split only when the dominant atomic skill changes.
+Use the same strict error categories internally:
+- boundary_error: the boundary cuts a core atomic event incorrectly, merges the core Pick and
+Place events, puts the grasp/lift/release event in the wrong segment, or lets one segment
+contain the core event of another subtask.
+- wrong_object: action_text names the wrong object, material, color, or manipulated item,
+proven by clear local evidence.
+- wrong_action: action_text or skill names the wrong action, or skill is outside/contradicts
+the allowed skill set.
+- wrong_bin: the destination bin/container/color/location is wrong, proven by the current
+segment or same-object pair.
+- missing_action: an obvious pick/place/action is absent.
+- extra_action: a segment describes an action not shown.
+- naming_inconsistent: the same physical object is named inconsistently within its Pick/Place
+pair.
+- format_error: text has spelling/format problems that need cleanup.
+- unclear_visual: visual evidence is insufficient or occluded after careful inspection.
+Segmentation rules:
+- Boundaries are important, but do not judge them by duration or by a fixed frame tolerance.
+Judge whether the dominant atomic skill changed.
+- For Pick, the segment should contain the grasp/lift event where the gripper changes from not
+holding to stably holding the object.
+- For Pick, prioritize object continuity at the gripper: compare frames immediately before
+contact, during gripper closure/lift, and after lift. If the gripper stably holds a
+visually matching object after the grasp, treat the Pick as successful unless local
+evidence proves it held a different object.
+- Do not mark a Pick failed only because a similar-colored or similar-shaped item remains on
+the table. There may be duplicate or visually similar objects; the error must be based on
+the annotated target object not entering or remaining held by the gripper, not just a
+lookalike still visible elsewhere.
+- For Place, the segment should contain the placement/release event where the held object is
+released and becomes stable at the target.
+- Idle is a valid atomic skill at the beginning, middle, or end of an episode when no
+deliberate task skill is being executed. A human-annotated Idle segment must not be
+18
+
+
+merged into, or relabeled as, an adjacent action merely because it is long, short, at an
+episode edge, or contains waiting/stationary holding.
+- For an explicit Idle segment, action_text should be exactly "Idle." and skill should be Idle
+. Mark it wrong only when clear local evidence shows that the core event of another
+allowed skill occurs inside it; do not invent a new boundary from approach, retreat,
+hovering, arm repositioning, occlusion, or waiting alone.
+- Recover is valid only when a clear failed attempt, drop, loss of control, or corrective
+retry is the dominant action. Review existing Recover segments normally, but require
+visible failure/correction evidence.
+- Do not add or expand Recover for an ordinary pause, hover, occlusion, transport, arm
+repositioning, successful action, or merely long duration. Never create multiple Recover
+segments from ambiguous micro-transitions.
+- Pick and Place should not be collapsed into one segment. A Pick segment should not include
+the core release event; a Place segment should not include the core grasp/lift event.
+- Only split a Pick segment into failed Pick/Place/re-Pick when local frames clearly show all
+of these: gripper release/opening, the manipulated instance becomes unsupported on the
+table or another surface, the gripper becomes empty, and a later distinct re-grasp occurs
+. Occlusion, hovering, dragging, near-table motion, or a short pause is not enough.
+- Only change a Place destination to "table" when the held instance is visibly released on the
+table and remains there after gripper separation. A similar object visible on the table,
+or the gripper passing near the table, is not enough.
+- A long segment is not a boundary error by itself. Transport, waiting, arm switching,
+hovering, approach, and cleanup frames are acceptable when the dominant atomic skill
+remains the same and no core event of another subtask occurs.
+- Do not infer a boundary error by comparing one segment's duration against other segments. A
+Pick or Place segment may include idle, stationary holding, hovering, or settling frames
+after the core event when no new atomic skill starts before the next boundary.
+- For the first and last segment of an episode, be especially tolerant of leading or trailing
+idle frames that simply cover the episode boundary. Do not require the segment to end
+exactly when the visible grasp/release event finishes.
+- Mark an overlong tail as a boundary_error only when the tail contains the core event of
+another skill, or when an obvious separate atomic action begins and should be its own
+segment.
+- Do not over-segment micro-transitions. Split only when the leading atomic skill changes.
+- The first segment should begin at the episode start, the last segment should end at the
+episode end, and adjacent segments should be continuous.
+Subtask-local description rules:
+- Check object names primarily inside the current segment and its same-object Pick/Place pair.
+Do not compare against later unrelated objects as if they were the same item.
+- For wrong_object, color, material, and wrong_bin, require clear local evidence from the
+current segment or same-object pair. If the evidence is ambiguous, keep the original
+annotation and use verdict "correct".
+- When multiple similar objects exist, identify the manipulated object by gripper contact,
+being held, and motion continuity. Do not infer the gripper picked the wrong object from
+global inventory context or from a similar object still visible on the table.
+- Treat duplicate or near-duplicate objects as separate physical instances. Use initial
+position, gripper contact point, held trajectory, and release location to track which
+instance is being manipulated.
+- A similar white/light paper, tissue, bag, wrapper, or cloth still visible on the table after
+a Pick or Place does not prove that the held instance was not picked or not placed. It
+may be another instance.
+- Do not label a Place segment as "placed back on the table" unless the held instance is
+visibly released onto the table. Seeing a lookalike object on the table is insufficient.
+- Give higher weight to the object visibly held by the gripper during lift/transport/release
+than to objects still lying on the tabletop. Tabletop inventory is orientation context,
+not proof of what was picked.
+- Before changing a color/material/object name, verify the object while it is held or released
+in the local Pick/Place pair. Evidence such as "the other object remains on the table"
+or "the table is empty" is not sufficient by itself.
+- For small crumpled paper/tissue/bag/wrapper objects, avoid color swaps based on shadows,
+blur, or table-inventory reasoning. If the gripper-held color is not clear, keep the
+original annotation.
+- Do not remove a Pick/Place pair because the tabletop is empty if the gripper is holding or
+transporting an object in that segment. A held object can be small, white, crumpled, or
+partially occluded.
+- Failed attempts and retries are valid separate actions when the video shows a pick, drop/
+place back to the table, re-pick, or later release. Do not merge them away unless no held
+-object or release evidence exists in the local frames.
+- When such a failed/corrective interval is labeled Recover, keep Recover if the local
+evidence supports it. Its action_text should describe the failed attempt or corrective
+recovery, rather than duplicate the later successful action as though both succeeded. Any
+newly proposed Recover must cite clear release/drop/loss-of-control and corrective-
+action frame evidence in review_comment.
+- Do not invent failed attempts from ambiguous contact, occlusion, or hover frames. A failed
+attempt repair needs clear release-empty-regrasp evidence for the same instance.
+- For claims such as "the gripper only hovers and does not grasp/lift," require clear before/
+during/after evidence that no object becomes stably held. If the gripper is holding a
+similar object, do not call the segment a failed attempt unless the visible evidence
+proves the held object is not the annotated target.
+19
+
+
+- Bin/container colors and target locations must match the current release/target evidence. Do
+not infer a wrong bin just because another bin is globally more visible.
+- Use the official task instruction and inventory only as helpful context when provided.
+Inventory is not proof by itself and must not override clear local visual evidence or the
+annotated subtask flow.
+- "Move" means robot base/chassis movement only. Arm approach/reach/hover should not be
+labeled as Move.
+Output contract:
+- Your only repair channel is corrected_action_config plus one overall review_comment.
+- If the entire human action_config is correct, set verdict to "correct" and output the
+original action_config unchanged.
+- "Unchanged" means the same segment count and the same start_frame, end_frame, action_text,
+and skill values. Do not paraphrase, polish, rename, or re-segment correct parts.
+- If any part of the human action_config is wrong and the repair is clear, set verdict to "
+incorrect" and output a new full corrected_action_config that represents what you believe
+the correct complete annotation should be.
+- The corrected_action_config must always be the full video config, not only the changed
+segments.
+- Preserve every segment that does not need repair exactly as written; change only the
+segments or boundaries required by the visual evidence.
+- If evidence is insufficient or the repair is not clear, set verdict to "correct" and output
+the original action_config unchanged.
+- corrected_action_config must cover the entire video from frame 0 through frame <total_frames
+- 1> with continuous inclusive frame ranges.
+- Every corrected segment must contain start_frame, end_frame, action_text, and skill.
+- Use only allowed_skills for skill.
+- review_comment should be a single overall comment explaining why corrected_action_config is
+identical or why it differs from the original. Mention affected segment ids and evidence
+frame ids when useful.
+- If review_comment claims a wrong_object, failed Pick, failed Place, or returned-to-table
+action involving duplicate/similar objects, it must explain how the manipulated instance
+was tracked by contact/hold/release frames. If you cannot explain that instance trace, do
+not make that repair.
+- Do not output issues, suggested_patch, patch_type, manual_only, or per-issue accept/reject
+objects.
+- Set "needs_more_views": false. This run is binary: if evidence is insufficient, keep the
+original action_config and use verdict "correct".
+- Binary mode is enabled. Do not output "uncertain". The only allowed verdict values are "
+correct" and "incorrect".
+Return valid JSON only in this exact schema:
+{
+"verdict": "correct | incorrect",
+"needs_more_views": false,
+"corrected_action_config": [
+{
+"start_frame": 0,
+"end_frame": 20,
+"action_text": "Corrected text.",
+"skill": "Pick"
+}
+],
+"review_comment": "Brief Chinese explanation of why the corrected config is identical or
+different.",
+"confidence": 0.0
+}
+After the model suggestions are submitted, reviewers may only accept or reject them one by one.
+If both the human annotation and the model suggestion are incorrect, the case is referred to an
+administrator for adjudication and correction.
+A.2
+ROBOATOM-DATA
+The full archived version of RoboAtom-Data contains 1,446,974 trajectories and 6,876,282 seg-
+ments with non-empty skill labels from 16 sources; per-source statistics are given in Table A.2.
+Apart from the private data, the sources are ABC-130k (Allshire et al., 2026), EBench (Gao et al.,
+2026), Galaxea Open-World (Jiang et al., 2025), InternData-A1 (Tian et al., 2025), LIBERO (Liu
+et al., 2023), RoboCOIN (Wu et al., 2025b), RoboCasa (Nasiriany et al., 2024), RoboCerebra (Han
+et al., 2025), RoboDojo (Chen et al., 2026), RoboMIND (Wu et al., 2025a), RoboMIND 2.0 (Hou
+et al., 2025), RoboTwin 2.0 (Chen et al., 2025d), RH20T (Fang et al., 2023), AgiBot World Beta, and
+AgiBot World 2026 (AgiBot World Contributors et al., 2025). The evaluation sets are RoboAtom-
+Bench (500 trajectories) and WGO-Bench (100 trajectories).
+20
+
+
+Figure A.2: Model-assisted review interface.
+For Table 1, hours is the total trajectory (recording) duration, and † marks statistics we recomputed
+after download. Each source keeps its original annotation unit and skill taxonomy.
+In Table 1, AgiBot World 2026 merges three real-robot themes, and Galaxea Open-World uses
+locally converted annotations; Table A.2 counts only the released set of this paper and its re-
+segmentation results. RoboInter-Data follows the official recording unit and does not deduplicate
+multi-view recordings; Segments for BEHAVIOR-1K 2026 is the number of logical skill annota-
+tions.
+RoboAtom-Data is counted by unique trajectory identifier and by segments with non-empty skill
+labels. Tasks are deduplicated by “dataset + normalized task identifier”, merging duplicate tasks
+across embodiments, batches, and train/validation splits; Embod. is deduplicated by the raw non-
+empty robot_type string and denotes the number of metadata types.
+A.3
+SKILL VOCABULARY
+RoboAtom-Data uses a 29-class core atomic-action vocabulary: Pick, Place, Handover, Move,
+Open, Close, Push, Pull, Press, Rotate, Screw, Plug, Pour, Fill, Scoop, Stir, Dip, Shake, Fold,
+Tie, Wipe, Sweep, Wash, Brush, Cut, Peel, Strike, Scan, Throw. Semantically similar actions are
+grouped into the same category, for example Unfold into Fold and Unscrew into Screw; the segment
+descriptions of such classes keep the original verb for distinction, and only the category label is
+normalized.
+From the 29 classes we select 15, namely Close, Fold, Handover, Move, Open, Pick, Place, Plug,
+Pour, Press, Pull, Push, Screw, Sweep, Wipe, as the closed vocabulary for training and RoboAtom-
+Bench. The selection balances coverage, cross-source distinguishability, and physical recognizabil-
+ity: these 15 classes cover 99.2% (6,819,538 of 6,876,282) of the skill segments in the released
+set, whereas the remaining labels together account for about 0.8% of the segments and are hard to
+estimate stably under Skill F1@0.7, which requires exact category matching; at the same time, their
+semantic boundaries are clear across data sources, whereas long-tail classes (such as Stir versus
+Shake and Cut versus Peel) are often entangled with adjacent actions and have low cross-source
+annotation consistency. The long-tail classes remain in the released set for research that needs finer
+granularity.
+For the following datasets, we use a locally deployed Qwen3.8-27B to inspect source labels and ac-
+tion descriptions and visually review cases requiring further assessment. Recurring issues identified
+through human spot checks guide improvements to source-specific mapping and correction rules.
+Unresolved cases undergo further review of action semantics and segmentation granularity with
+21
+
+
+Table A.2: Per-source statistics of RoboAtom-Data. †: local or recomputed statistics. Private is one
+merged source; segments require non-empty skill labels. Skills counts distinct non-empty labels per
+source and is non-additive. Galaxea includes retained source labels as well as core skills; the total
+of 29 denotes the core vocabulary size. Embod. counts distinct non-empty robot_type strings,
+deduplicated across sources for the total.
+Dataset
+Domain
+Hours
+Trajectories
+Segments
+Skills
+Tasks
+Embod.
+Private
+Real
+54.7†
+3,187†
+20,088†
+10†
+7†
+2†
+ABC-130k
+Real
+3,585.6†
+130,740†
+2,353,804†
+17†
+198†
+1†
+EBench
+Sim
+182.9†
+6,600†
+42,459†
+12†
+26†
+1†
+Galaxea Open-World
+Real
+465.9†
+19,183†
+124,104†
+20†
+169†
+1†
+InternData-A1
+Sim
+7,073.8†
+621,633†
+1,740,880†
+13†
+1,148†
+1†
+LIBERO
+Sim
+3.9†
+1,712†
+3,910†
+8†
+40†
+1†
+RoboCOIN
+Real
+566.5†
+86,023†
+387,375†
+18†
+352†
+10†
+RoboCasa
+Sim
+178.9†
+68,598†
+102,737†
+10†
+25†
+1†
+RoboCerebra
+Sim
+13.5†
+985†
+8,790†
+10†
+100†
+1†
+RoboDojo
+Sim
+20.7†
+3,500†
+31,063†
+12†
+35†
+1†
+RoboMIND
+Real
+191.4†
+64,217†
+154,824†
+11†
+346†
+6†
+RoboMIND 2.0
+Real
+1,128.5†
+191,342†
+847,591†
+16†
+495†
+5†
+RoboTwin 2.0
+Sim
+33.8†
+27,500†
+70,396†
+10†
+50†
+1†
+RH20T
+Real
+1,132.0†
+82,883†
+260,586†
+25†
+146†
+1†
+AgiBot World Beta
+Real
+2,226.6†
+136,908†
+715,971†
+28†
+181†
+1†
+AgiBot World 2026
+Real
+23.5†
+1,963†
+11,704†
+11†
+16†
+1†
+RoboAtom-Data
+Mixed
+16,882.1†
+1,446,974†
+6,876,282†
+29
+3,334†
+32†
+GPT-5.6-sol, followed by final human review and correction. Label mapping, segment splitting, and
+temporal interval handling differ across sources.
+AgiBot World Beta.
+We map official skill labels and accompanying action descriptions to the
+unified vocabulary, retaining compatible source annotations. Human feedback guides corrections to
+descriptions and skill mappings. Selected segmentation adjustments are supported by annotation-
+extension results from the same video. Where source annotations are missing or incompatible with
+the target granularity, we use same-task annotation extension from human-reviewed references. Ex-
+isting human corrections and leading and trailing idle intervals are preserved.
+AgiBot World 2026.
+For tasks with available official segment annotations, we combine source
+temporal boundaries with human-reviewed, task-specific action templates. For example, the pop-
+corn task retains three compound Pour cycles, each covering scooping and pouring, while shopping
+tasks follow Pick →Pick →Place →Place sequences. Other tasks use same-task annotation exten-
+sion from human-reviewed references. Existing human annotations are preserved, and unannotated
+leading and trailing intervals are represented as idle segments. Source annotations with conflicting
+action order or invalid temporal boundaries are not applied.
+Galaxea Open-World.
+We normalize source labels according to their action descriptions and use
+visual evidence to check action categories and annotation granularity. For composite labels such as
+PickAndPlace, we use physical gripper features, including opening and closing transitions, to iden-
+tify the boundary between picking and placing and split the segment into separate atomic actions.
+The results are then verified through visual and human review.
+RH20T.
+We use the skill labels, subtask descriptions, and temporal clips provided in the RoboInter
+version of RH20T, mapping labels with clear semantic correspondence to the unified vocabulary.
+For segments merged during conversion, we restore boundaries using the original temporal clips.
+For source segments that contain multiple atomic actions, such as multiple pick-and-place cycles
+involving blocks of different colors, visual review establishes the action order and segmentation
+granularity for correction.
+22
+
+
+RoboCerebra.
+We map existing segment-level skill labels and action descriptions to the unified
+vocabulary, retain compatible annotations, and check and standardize temporal interval endpoint
+conventions. Segments with semantic conflicts or incompatible action granularity are reviewed and
+corrected against the videos, and human-confirmed corrections are incorporated.
+A.4
+TRAINING DATA
+Training data for RoboAtom-Anno-9B are organized by the three training stages: robot-domain
+mid-training, supervised fine-tuning, and GRPO. This section describes their sources and sampling;
+training configurations and reward definitions are given in Appendix B.
+Robot-domain mid-training.
+The corpus contains 2,841,942 samples from 27 data subsets across
+six task categories, summarized in Table A.4.
+Table A.4: Task composition of robot-domain mid-training.
+Category
+Samples
+Training tasks
+Locomotion
+17,185
+Navigation actions, movement direction, and target keypoint
+prediction
+Manipulation
+954
+Grasp/release actions and manipulation keypoint prediction
+Robot QA
+1,007,450
+Question answering on robot state, scene, and action
+Grounding
+1,080,004
+Localization of 2D points, target boxes, affordance regions, and
+manipulation trajectories
+Planning
+326,747
+Task decomposition, action sequence, and next-action prediction
+Spatial reasoning
+409,602
+Reasoning about distance, direction, relative position, and 3D
+relations
+Total
+2,841,942
+Total training samples of the six categories
+The mid-training data sources and task descriptions are as follows. Locomotion comes from Ve-
+Brain (Luo et al., 2025); from the robot’s egocentric image, it judges the movement direction, the
+next action, and the target landing point, and outputs navigation actions and 2D keypoints.
+Manipulation: also from VeBrain. From the image, it judges the next grasp or release action and
+predicts manipulation keypoints. It is not full-trajectory segmentation data.
+Robot QA: includes OWMM-VLM (Chen et al., 2025a), Robo2VLM (Chen et al., 2025b), and
+RoboTwinQA. The tasks cover gripper-state question answering, scene understanding, target search,
+the next robot action, and spatial and grounding question answering.
+Grounding: includes RefSpatial-3D and RefSpatial-Simulator (Zhou et al., 2025), affordance,
+bounding box, PACO-LVIS (Ramanathan et al., 2023), PixMo points (Deitke et al., 2024), and
+trajectory, among others. The outputs are mainly 2D points, target boxes, affordance regions, or ma-
+nipulation trajectories on the image plane; this is spatial grounding and contains no subtask temporal
+boundaries.
+Planning: includes EgoCOT (Mu et al., 2023), EgoPlan (Chen et al., 2023), MuEP (Li et al., 2024b),
+and EmbodiedBench-ALFRED/Habitat (Yang et al., 2025), among others. From an image or a
+frame sequence, it generates a task plan, an action sequence, or the next action, mainly training step
+decomposition and action ordering.
+Spatial reasoning: includes SR-91K (Ouyang et al., 2025), VSI-100K (Liao et al., 2025), and VLM-
+3R (Fan et al., 2026), and trains spatial reasoning about distance, direction, relative position, and 3D
+scene relations.
+Supervised fine-tuning.
+The SFT data of the RoboAtom annotation model come from the training
+pool organized during supervision construction. We sample part of the tasks to build the training
+subset and exclude tasks that overlap with RoboAtom-Bench. The final model performs SFT with
+this list after robot-domain mid-training. The evaluation data for PhysExtend are described sepa-
+rately in Section 3.3 and Appendix C.4. Training settings are given in Appendix B.1.
+23
+
+
+The open-source data control comes from AgiBot World Beta, AgiBot World 2026, and Galaxea
+Open-World. The three sets are first sampled by task separately and then merged; because their skill
+and subtask definitions are inconsistent with the evaluation closed set, semantically determinable
+aliases are then mapped to the closed set, samples that cannot be uniquely mapped or are ambiguous
+are deleted, and the result is reviewed by Qwen3-VL-235B-A22B-Instruct. The three sources total
+425 tasks with at most 20 trajectories per task; after alignment, 261 tasks and 4,459 trajectories
+remain. The resulting Skill F1@0.7 is 17.1 (Section 5.3).
+GRPO.
+Reward optimization uses a separately organized list of 5,000 trajectories. Difficulty is
+divided according to the offline prediction quality on the training supervision pool, and samples are
+stratified by source, view, and duration, keeping 3,000 medium, 1,250 hard, and 750 easy trajecto-
+ries. Reward and training settings are given in Appendix B.3.
+A.5
+TEST-SET DISTRIBUTION
+Section 4 defines RoboAtom-Bench. This appendix reports its full distribution: 500 trajectories and
+4,018 ground-truth segments, with a median of 5 segments. Short, Medium, and Long are divided by
+the number of ground-truth segments, with ranges of 1–4, 5–8, and 9–62, respectively; Multiview
+separately evaluates annotation ability with multi-view input. The trajectory counts and detailed
+statistics of each subset are given in Table A.5.
+Table A.5: Test-set distribution of RoboAtom-Bench. Multi-view durations are not multiplied by
+the number of cameras; trajectory and video counts are reported separately.
+Test subset Trajectories
+Share GT segments Mean GT segments Median segments Segment range Total frames Duration (hours) Videos
+Short
+200
+40.0%
+411
+2.06
+2
+1–4
+74,214
+0.732
+200
+Medium
+100
+20.0%
+634
+6.34
+6
+5–8
+126,762
+1.193
+100
+Long
+100
+20.0%
+2,302
+23.02
+21
+9–62
+298,015
+2.761
+100
+Multiview
+100
+20.0%
+671
+6.71
+5
+1–48
+108,105
+1.119
+321
+Total
+500 100.0%
+4,018
+8.04
+5
+1–62
+607,096
+5.806
+721
+A.6
+LANGUAGE-SPACE COVERAGE
+RoboAtom-Data covers a broad range of task instructions and action descriptions across manipula-
+tion scenarios. Figures A.3 and A.4 provide dataset-specific views of the distributions summarized
+in Figure 4(e–f).
+24
+
+
+Figure A.3: Task-instruction distributions across datasets. Colored points highlight each dataset
+within the shared t-SNE projection.
+Figure A.4: Action-description distributions across datasets, illustrating the broad atomic-action
+coverage of RoboAtom-Data.
+25
+
+
+B
+TRAINING AND EVALUATION SETTINGS
+RoboAtom-Anno-9B follows the three-stage method in Section 5.1: robot-domain mid-training
+(Appendix B.2), supervised fine-tuning on a task-sampled subset (Appendix B.1), and GRPO (Ap-
+pendix B.3). The downstream policy in Section 5.2 fine-tunes π0.5 with OpenPI (Appendix B.4).
+Benchmark construction is described in Section 4.1, and evaluation settings are given in Section 5.3
+and Appendix B.5.
+B.1
+SUPERVISED FINE-TUNING SETTINGS
+Supervised fine-tuning is performed in LLaMA-Factory (Zheng et al., 2024) with Qwen3.5-
+9B (Qwen Team, 2026) as the base; the construction and task split of the training subset are given
+in Appendix A.4. The visual update-scope ablation is not preceded by mid-training; the final model
+is initialized from the robot-domain mid-training weights and then goes through supervised fine-
+tuning and GRPO optimization on this subset. The LoRA (Hu et al., 2022) rank is 8, applied to the
+linear layers on both the language and vision sides, and the visual merger is updated as well. The
+language-side LoRA is trained in all four visual update ablations; the switches for ViT-LoRA and
+the visual merger module are given in Table C.1.
+Videos are sampled at 2 FPS with at most 448 frames per trajectory, using the Qwen3.5 chat template
+without chain of thought, and segment boundaries are output by frame index. The effective batch
+size is 64 (8 GPUs × 2 per GPU × 4 gradient accumulation steps), the learning rate is 2 × 10−5,
+and training runs for 500 optimizer steps.
+B.2
+ROBOT-DOMAIN MID-TRAINING
+Before supervised fine-tuning, RoboAtom-Anno-9B undergoes robot-domain mid-training in
+LLaMA-Factory. The data sources and task composition are described in Appendix A.4 and Ta-
+ble A.4.
+Training is initialized from Qwen3.5-9B and runs for one epoch with a learning rate of 2 × 10−5, a
+per-GPU batch size of 8, and gradient accumulation of 4; videos are still input at 2 FPS with at most
+448 frames; the LoRA rank is 8, and the visual merger module is updated.
+B.3
+GRPO REWARD AND TRAINING SETTINGS
+GRPO (Shao et al., 2024) is implemented in ms-swift (Zhao et al., 2024) and continues optimization
+from the model that has completed robot-domain mid-training and supervised fine-tuning. The
+reward-training data and difficulty-based sampling are described in Appendix A.4.
+R = 0.70Rtemporal + 0.10Rsoft + 0.18Redit + 0.02Rformat
+(7)
+Rtemporal is the F1@0.5 based on ordered temporal matching and does not require correct skill
+labels; Rsoft is the sum of IoU over ordered matches divided by the larger of the numbers of predicted
+and GT segments, which provides continuous feedback for boundary changes; Redit is the edit
+similarity of the skill sequence; and Rformat checks strict parsing and field constraints. If the output
+cannot be parsed, the first three terms are set to zero, the format term is set to −1, and the total
+reward is −0.02.
+GRPO uses 16 GPUs with a training batch size of 1 per GPU and gradient accumulation of 4; 8
+candidate outputs are sampled per prompt, each prompt is updated 2 times, and a group of candidates
+is generated every 4 steps. The learning rate is 5×10−6 with cosine decay; the KL coefficient is 0.02,
+the clipping range is 0.2, and the maximum generation length is 4,096 tokens. Videos are sampled
+at 2 FPS with at most 448 input frames. The candidate advantage is computed as the group-centered
+reward divided by the within-group standard deviation:
+Ai =
+ri −¯r
+sr + 10−4
+(8)
+26
+
+
+B.4
+DOWNSTREAM EXECUTOR
+The downstream policies for LIBERO, LIBERO-Plus, and RoboTwin all fully fine-tune π0.5 with
+OpenPI (Physical Intelligence, 2025) using a shared global batch size of 256. LIBERO uses 8
+GPUs and 30,000 training steps; RoboTwin uses 32 GPUs (4 nodes × 8 GPUs) and 60,000 training
+steps. The language condition of the task-level baseline is the complete task instruction for both
+training and inference, without the high-level scheduling of System 2 or the task-plan prior; the
+training language condition of our method is the skill instruction corresponding to each atomic-
+action segment. At inference, our method receives the atomic-action instructions issued by System 2
+according to observations and the execution history.
+System 2 uses Qwen3.8-27B as the planner. A task-plan prior from the task knowledge base provides
+candidate skills and action descriptions; the planner combines this prior with visual observations and
+execution history to retain the current atomic-action instruction or select another. System 1 executes
+the selected instruction through robot action chunks.
+The comparison of the π0.5 baseline with augmentation on and off is given in Appendices C.5–C.6.
+Each RoboTwin evaluation has 5,000 trials: the dual system succeeds 4,101 times under Clean and
+2,516 times under Random, 6,617/10,000 in total, for an average of 66.17%; the end-to-end policy
+succeeds 4,035 times under Clean and 2,402 times under Random, 6,437/10,000 in total, for an
+average of 64.37%.
+B.5
+VISUAL INPUT AND EVALUATION METRICS
+The main results use the 500 fixed human-annotated test trajectories of Appendix A.5. RoboAtom-
+Bench uses the GT-active evaluation window, the time interval covered by the standard annota-
+tion, with no background skill labels excluded. Section 4.2 defines mIoU, temporal F1@0.7, Skill
+F1@0.7, and Edit Score. Table 3 reports quality and cost for the reference models and RoboAtom-
+Anno-9B.
+For mIoU, an order-preserving one-to-one alignment maximizes total temporal IoU, independently
+of skill labels. The aligned IoUs are summed and divided by the number of GT segments; unmatched
+GT contributes zero. Temporal F1 uses a separate ordered alignment that first maximizes the num-
+ber of pairs meeting the IoU threshold and then their total IoU. Skill F1 follows MS-TCN-style
+segmental matching (Farha & Gall, 2019): predictions are processed in temporal order, and each
+is compared with all GT segments of the same skill without an order constraint. A prediction is a
+true positive if its highest-IoU same-skill GT segment meets the threshold and has not already been
+matched; otherwise it is a false positive, without falling back to the next-best GT segment. Each F1
+metric therefore constructs its own set of matched pairs. The formal temporal thresholds are 0.3,
+0.5, and 0.7; the main tables report 0.7. Both F1 metrics accumulate TP, FP, and FN over episodes
+before computing Micro F1.
+Edit uses normalized exact skill sequences with adjacent identical labels collapsed. Levenshtein
+distance assigns unit cost to insertion, deletion, and substitution; normalization is by the longer
+sequence. We report the arithmetic mean of episode scores; all other metrics pool segments over
+episodes. All metrics are reported on a 0–100 scale. An empty prediction receives zero Edit when the
+GT sequence is nonempty, and empty predictions remain failures in the temporal and skill metrics.
+Edit ignores timestamps and may also ignore splits or merges between consecutive instances of the
+same skill.
+The base Qwen3.5-9B follows the input format in Section 3.2. Frames are uniformly sampled
+across each video at a target rate of 2 FPS, including both endpoints and capped at 448 frames.
+Each sampled frame carries its source frame index. Single-view trajectories use one camera; syn-
+chronized multiview trajectories use a mosaic at each sampled time. Multiview is a disjoint tra-
+jectory subset with its own task and source composition. Reference WGO evaluation uses the full
+video; RoboAtom-Bench uses the GT-active interval. Empty predictions are retained in all reported
+reference-model scores.
+For visual input, RoboAtom-Anno-9B and its SFT/GRPO configurations are evaluated at 2 FPS with
+at most 448 frames and deterministic decoding.
+27
+
+
+WGO-Bench has 100 trajectories, of which 75 are Robot (50 DROID, 25 Galaxea) and 25 are Ego
+(HomER). We use a unified evaluator that covers the whole video without removing background
+intervals and report mIoU and F1@0.7 for temporal overlap and segment matching. WGO uses
+open-vocabulary annotation and has no standard labels corresponding to our unified categories, so
+Skill F1@0.7 is not reported.
+The evaluation closed set is Close, Fold, Handover, Move, Open, Pick, Place, Plug, Pour, Press, Pull,
+Push, Screw, Sweep, Wipe. RoboAtom-Anno-9B outputs a JSON object in which segments is an
+ordered list of segments, each containing skill, subtask, start_frame, and end_frame;
+start and end frames use zero-based closed-interval coordinates of the original video.
+C
+SUPPLEMENTARY EXPERIMENTAL RESULTS
+C.1
+UPDATE SCOPE OF THE VISUAL MODULES
+We examine the scope of SFT parameter updates on the task-sampled RoboAtom training subset.
+Updating both ViT-LoRA and the visual merger gives the highest Skill F1@0.7 in this ablation, 22.7
+(Table C.1). We select this configuration for subsequent training. For the main-text results, training
+annotations undergo a second review to ensure consistent within-task action sequences.
+Table C.1: Ablation of the update scope of the visual modules. All configurations update the
+language-side LoRA for 500 steps on the same task-sampled RoboAtom subset.
+Configuration
+ViT-LoRA
+visual.merger
+mIoU
+F1@0.7
+Skill F1@0.7
+①Language-only
+Off
+Frozen
+44.3
+28.7
+21.7
+②+ merger
+Off
+Updated
+50.0
+28.7
+21.4
+③+ ViT-LoRA
+On
+Frozen
+43.8
+28.8
+22.3
+④+ ViT-LoRA + merger
+On
+Updated
+48.7
+29.5
+22.7
+C.2
+ANALYSIS OF ANNOTATION-MODEL TRAINING CONFIGURATIONS
+Robot-domain mid-training uses 2,841,942 samples from 27 subsets, covering six task categories:
+robot question answering, spatial grounding, spatial reasoning, planning, locomotion, and manipula-
+tion. After one epoch of domain training from Qwen3.5-9B, with the same task-sampled supervision
+and 500-step SFT configuration, Skill F1@0.7 rises from 24.2 to 26.9 and mIoU from 52.9 to 54.6.
+Continuing with RLVR (GRPO) raises Skill F1@0.7 to 30.1 and temporal F1@0.7 from 35.5 to 41.0,
+and brings the predicted-to-GT segment-count ratio from 1.20 to 0.99. The mid-training data com-
+position is given in Appendix A.4, and the training hyperparameters are given in Appendices B.2,
+B.1, and B.3.
+C.3
+ANNOTATION DIFFICULTY OF THE TEST SUBSETS
+The detailed subset breakdown is given in Table C.3; Skill F1@0.7 decreases as the number of
+segments grows, from 71.1 on the Short subset to 17.3 on the Long subset.
+Table C.3: Skill F1@0.7 of RoboAtom-Anno-9B on each RoboAtom-Bench test subset.
+Subset
+Trajectories
+Mean GT segments
+Skill F1@0.7
+Short
+200
+2.06
+71.1
+Medium
+100
+6.34
+43.7
+Long
+100
+23.02
+17.3
+Multiview
+100
+6.71
+33.9
+Overall
+500
+8.04
+30.1
+28
+
+
+C.4
+PHYSEXTEND IMPLEMENTATION AND FEATURE EVIDENCE
+Boundary localization jointly considers relative position, cumulative motion progress, local feature
+differences, segment duration, and skill-dependent gripper events; the objective is given in Sec-
+tion 3.3. Candidate boundaries are generated from reference durations, cumulative motion align-
+ment, and gripper events, and their positions are determined by joint dynamic programming over
+ordered candidates before correction with reliable Pick/Place events. Each reference trajectory gen-
+erates boundaries independently; corresponding boundaries are fused and then monotonically pro-
+jected so that the segments do not overlap and cover the whole trajectory, preserving the shared
+action structure while reducing sensitivity to noise in any single reference trajectory. We character-
+ize Pick and Place by gripper-state transitions (Figure 3(a)), with event direction calibrated from the
+reference trajectories to accommodate different robot encodings. Figure 3(b) illustrates the chassis-
+motion evidence. Bimanual coordination, contact, pauses, rotation, and direction changes provide
+additional cues for skill boundaries, and Figure 3(c) summarizes the qualitative associations be-
+tween the 15 primary skills and these physical features. Boundary and within-segment evidence is
+compared in Appendix Figure C.2. The extension evaluation contains 100 tasks with five annotated
+trajectories per task; we evaluate reference counts from one to four and aggregate results across all
+reference combinations. Figure C.1 compares the boundary timelines of Cortex and PhysExtend
+with ground truth.
+Figure C.1: Boundary localization of Cortex and PhysExtend compared with ground truth (GT).
+Figure C.2: Response of physical features at action boundaries versus within segments. (a) Relative
+evidence at the boundaries; (b) evidence of the same features within the segments (at the center).
+29
+
+
+With a single CPU and 1 reference trajectory, PhysExtend processes 15,952 trajectories per hour,
+about 17.1 times the throughput of Cortex. The corresponding compute costs for Cortex and PhysEx-
+tend are 0.005253 and 0.000307 USD per 1,000 trajectories, respectively, or approximately 0.000481
+and 0.000028 USD per source-video hour, respectively.
+C.5
+IMAGE AUGMENTATION CONTROL FOR π0.5
+With image augmentation turned off, the LIBERO-Long success rate of π0.5 is 95.00%, 2.60 per-
+centage points higher than the 92.40% with augmentation on; the standard LIBERO Overall results
+are 97.125% and 96.85%, respectively. The OpenPI maintainers also explain in issue #442 that
+the augmentation defaults of π0 and π0-FAST at the time came from historical settings and were
+kept during fine-tuning for consistency with the respective pretraining. Given this background and
+the measured performance on long-horizon tasks, the main text uniformly compares π0.5 and our
+method with image augmentation turned off.
+Tables C.5(a) and C.5(b) compare π0.5 with image augmentation off (w/o aug) and on (w/ aug).
+Table C.5(a): Image augmentation control of the π0.5 baseline on standard LIBERO (%).
+Method
+Spatial
+Object
+Goal
+Long
+Overall
+π0.5 (w/o aug)
+97.00
+99.00
+97.50
+95.00
+97.125
+π0.5 (w/ aug)
+98.80
+98.20
+98.00
+92.40
+96.85
+Table C.5(b): Image augmentation control of the π0.5 baseline on LIBERO-Plus (%).
+Method
+Spatial
+Object
+Goal
+Long
+Overall
+π0.5 (w/o aug)
+93.01
+85.23
+79.93
+78.56
+84.05
+π0.5 (w/ aug)
+91.63
+89.36
+79.08
+79.48
+84.77
+C.6
+IMAGE AUGMENTATION CONTROL ON ROBOTWIN
+Table C.6 compares the success rates of the π0.5 baseline on RoboTwin with image augmentation on
+and off. w/ aug and w/o aug denote image augmentation on and off. Clean and Random denote eval-
+uation in the clean and randomized settings after training on clean data, and Avg. is their arithmetic
+mean.
+Table C.6: Image augmentation control of the π0.5 baseline on RoboTwin (%).
+Method
+Clean
+Random
+Avg.
+π0.5 (w/ aug)
+70.70
+46.00
+58.35
+π0.5 (w/o aug)
+80.70
+48.04
+64.37
+D
+INFERENCE EFFICIENCY AND COST
+This appendix describes the measurement and cost accounting used for Table 3. Costs cover infer-
+ence only and exclude model training and data construction.
+D.1
+MEASUREMENT AND COST ACCOUNTING
+Inference cost is reported in USD per source-video hour. For API models, we calculate costs from
+actual input, cached-read, and output token usage at official API prices, including format repairs and
+failed requests, and divide by the total source-video duration. For local models, we calculate costs
+from the GPU hours actually occupied during the measurement and a common RTX 4090 rental
+rate. An eight-GPU machine rented for 2,235 USD per month, assuming 720 hours per month,
+gives a unit price of 0.3880208 USD per GPU hour. Thus, the cost per source-video hour is the unit
+30
+
+
+GPU-hour price multiplied by the occupied GPU hours and divided by the processed source-video
+hours.
+Timing spans video processing through annotation generation, including video decoding, frame ex-
+traction, multi-view camera composition where applicable, visual encoding, and generation; model
+loading and warm-up are excluded. Concurrent workers are measured over the shared wall-clock
+interval from the earliest start to the latest finish, accounting for the GPUs occupied during that
+interval. For repeated measurements, processed video duration and occupied GPU hours are accu-
+mulated consistently across passes. Synchronized multi-view inputs count as one trajectory per pass,
+without multiplying duration by camera count. Storage, data transfer, and labor costs are excluded.
+Costs are calculated from unrounded measurements and reported to three decimal places in Table 3.
+31

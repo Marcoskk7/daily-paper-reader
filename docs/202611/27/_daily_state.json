@@ -1,0 +1,313 @@
+{
+  "date": "20261127",
+  "date_label": "",
+  "generated_at": "2026-11-27 02:41:07 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2611.30572v1",
+      "route": "202611/27/2611.30572v1-veritouch-verified-visuo-tactile-world-models-that-improve-robot-policy-learning",
+      "title": "VeriTouch: Verified Visuo-Tactile World Models that Improve Robot Policy Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "为策略学习生成并验证合成视触觉轨迹数据",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.33579v1",
+      "route": "202611/27/2611.33579v1-dexengine-scaling-human-demonstrations-into-physically-executable-whole-robot-data",
+      "title": "DexEngine: Scaling Human Demonstrations into Physically Executable Whole-Robot Data",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "将人类演示扩展为可执行全机器人数据的仿真流水线",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.34287v1",
+      "route": "202611/27/2611.34287v1-dataforgevla-fully-synthetic-manipulation-demonstrations-for-vision-language-action-training",
+      "title": "DataForgeVLA: Fully Synthetic Manipulation Demonstrations for Vision-Language-Action Training",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "从真实种子数据全合成操作示范，用于训练VLA策略",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.34671v1",
+      "route": "202611/27/2611.34671v1-demofoundry-toward-scalable-photorealistic-robot-data-with-coding-agents-and-generative-rendering",
+      "title": "DemoFoundry: Toward Scalable Photorealistic Robot Data with Coding Agents and Generative Rendering",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "合成照片级真实且物理一致并带动作标签的机器人示教数据",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.24138v2",
+      "route": "202611/27/2611.24138v2-ego2x-contact-aware-transfer-from-egocentric-human-data-to-any-robot",
+      "title": "Ego2X: Contact-aware Transfer from Egocentric Human Data to Any Robot",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "将第一人称人类视频转换为可执行机器人数据与轨迹",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.24499v1",
+      "route": "202611/27/2611.24499v1-single-controller-teleoperation-and-multimodal-dataset-generation-for-a-mobile-manipulator",
+      "title": "Single-Controller Teleoperation and Multimodal Dataset Generation for a Mobile Manipulator",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向移动机械臂的遥操作多模态数据集生成流水线",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.26046v2",
+      "route": "202611/27/2611.26046v2-agentic-scaling-of-embodied-tasks-in-simulation-for-synthetic-data-collection-and-policy-evaluation",
+      "title": "Agentic Scaling of Embodied Tasks in Simulation for Synthetic Data Collection and Policy Evaluation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "智能体框架扩展具身任务以进行合成数据采集与策略评估",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.32622v1",
+      "route": "202611/27/2611.32622v1-roborecast-intent-preserving-demonstration-augmentation-via-diagnosis-driven-optimization",
+      "title": "RoboRecast: Intent-Preserving Demonstration Augmentation via Diagnosis-Driven Optimization",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向机器人策略学习的仿真演示数据增强",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.30490v1",
+      "route": "202611/27/2611.30490v1-egostudy-how-does-scaling-egocentric-data-affect-vla-and-wam-pretraining",
+      "title": "EgoStudy: How Does Scaling Egocentric Data Affect VLA and WAM Pretraining?",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "系统研究自我中心数据规模化与处理策略对策略预训练的影响",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.31098v1",
+      "route": "202611/27/2611.31098v1-real2worlds2real-scaling-self-improving-agentic-real2sim2real-for-robot-manipulation",
+      "title": "Real2Worlds2Real: Scaling Self-Improving Agentic Real2Sim2Real for Robot Manipulation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "构建数字孪生与数字表亲以规模化仿真数据用于策略学习",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.26196v1",
+      "route": "202611/27/2611.26196v1-embodyagent-post-training-embodied-vlm-agents-via-distillation-sft-and-rl",
+      "title": "EmbodyAgent: Post-Training Embodied VLM Agents via Distillation, SFT, and RL",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "黑盒数据合成流水线生成过滤后的具身轨迹",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.26420v1",
+      "route": "202611/27/2611.26420v1-awaken-hi-scaling-humanoid-intelligence-with-whole-body-human-experience",
+      "title": "Awaken-HI: Scaling Humanoid Intelligence with Whole-Body Human Experience",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "构建约五万小时带同步全身运动的自我中心视频数据集用于机器人学习",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.26981v1",
+      "route": "202611/27/2611.26981v1-viewdreamer-a-robot-world-model-beyond-fixed-camera-setups",
+      "title": "ViewDreamer: A Robot World Model beyond Fixed Camera Setups",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向多视角机器人演示的视频生成世界模型",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.28732v2",
+      "route": "202611/27/2611.28732v2-entangle-scaling-human-video-in-context-world-action-models-across-unseen-tasks-and-contexts",
+      "title": "Entangle: Scaling Human-Video In-Context World-Action Models across Unseen Tasks and Contexts",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "将人类视频转换为时序对齐的机器人训练数据",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.32534v1",
+      "route": "202611/27/2611.32534v1-embodiedstudio-a-task-driven-simulation-generation-platform-for-embodied-learning-and-evaluation",
+      "title": "EmbodiedStudio: A Task-Driven Simulation Generation Platform for Embodied Learning and Evaluation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "为具身学习与评估生成任务仿真环境",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.33130v1",
+      "route": "202611/27/2611.33130v1-exploratory-midtraining-for-robot-policies",
+      "title": "Exploratory Midtraining for Robot Policies",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "提出经对抗遥操作采集并重标注轨迹片段的数据集β-Data",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.24585v1",
+      "route": "202611/27/2611.24585v1-shape-discrete-supervision-and-parallel-continuous-streams-for-learning-dexterous-manipulation-from-egocentric-human-data",
+      "title": "SHAPE: Discrete Supervision and Parallel Continuous Streams for Learning Dexterous Manipulation from Egocentric Human Data",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "用低成本自我中心人类数据替代机器人示教以扩展数据来源",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.25251v1",
+      "route": "202611/27/2611.25251v1-wevo-world-model-enabled-vla-optimization-for-whole-body-loco-manipulation",
+      "title": "WEVO: World Model-Enabled VLA Optimization for Whole-Body Loco-Manipulation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "利用合成示范与仿真play数据后训练机器人策略",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    },
+    {
+      "paper_id": "2611.27513v1",
+      "route": "202611/27/2611.27513v1-ego4gen-generating-geometry-grounded-motion-tokens-as-a-world-action-interface",
+      "title": "Ego4Gen: Generating Geometry-Grounded Motion Tokens as a World-Action Interface",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "生成可映射为机器人动作的未来几何与运动latent",
+      "first_seen_at": "2026-11-27 02:41:07 UTC",
+      "updated_at": "2026-11-27 02:41:07 UTC"
+    }
+  ]
+}

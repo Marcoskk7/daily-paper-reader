@@ -1,0 +1,170 @@
+Title: DataForgeVLA: Fully Synthetic Manipulation Demonstrations for Vision-Language-Action Training
+
+URL Source: https://arxiv.org/pdf/2611.34287v1
+
+Published Time: Thu, 26 Nov 2026 02:58:34 GMT
+
+Number of Pages: 5
+
+Markdown Content:
+# DataForgeVLA: Fully Synthetic Manipulation Demonstrations for Vision-Language-Action Training 
+
+Sergei Kurchev 1,2,* Iaroslav Kolomiets 1,2 Filipp Maksimov 1,2 Elizaveta Semenyakina 1,2 
+
+Miguel Altamirano Cabrera 1,2 Artem Lykov 2,1 Dzmitry Tsetserukou 1
+
+1 Intelligent Space Robotics Laboratory, Skolkovo Institute of Science and Technology 
+
+2 R&D Center, MWS Moscow, Russian Federation  
+
+> *
+
+Correspondence: sergei.kurchev@skoltech.ru 1 Scene Preparation 
+
+> Prepare background and object assets
+
+2 Scene Recomposition  
+
+> Resample poses and synthesize the fi rst frame
+
+3 Dataset Creation   
+
+> Generate videos and recover actions
+> 1.1 Seed frame
+> One RGB image
+> 1.2 Remove arms and object
+> Inpaint background
+> 1.3 3D reconstruction
+> SAM 3D
+> 2.1 Recompose
+> Randomized poses
+> 2.2 Extract edges
+> Geometry conditioning
+> 2.3 Edge →RGB
+> Cosmos-3 transfer
+> edges
+> 3.1 Generate manipulation video
+> Cosmos-3 video model
+> 3.2 VLM screening
+> Visual plausibility
+> Rejected:
+> object deformed or stuck
+> 3.3 Extract actions
+> RoboHaMeR + IK
+> keep LeRobot v2.1 · RGB · States · Actions · Tasks
+> Background and reconstructed object
+> First-frame synthesis Background and reconstructed object
+
+Figure 1: Overview of the DataForgeVLA generation pipeline. The quality gate selects clips for policy training. The public dataset also retains rejected clips and their action labels. 
+
+Abstract 
+
+We present a dataset of 340 fully synthetic manipulation demon-strations generated from real seed data for Vision-Language-Action (VLA) training. The corpus contains 32,340 frames with synchro-nized RGB and actions across eight object categories, represented as LeRobot v2.1 episodes with H.264 video, per-frame robot states and pose-valued action labels, language task annotations, sum-mary statistics and quality decisions. Each synthetic demonstration is produced without additional teleoperation: a LoRA-fine-tuned Cosmos-3 model generates a manipulation video, and RoboHaMeR recovers the corresponding robot trajectory from RGB. Quality screening accepted 300 of 340 episodes for policy fine-tuning. As preliminary evidence of feasibility, a pretrained GR00T N1.6 pol-icy fine-tuned exclusively on the 300 accepted episodes reaches 16/20 (80%) real-world pick-and-place success on the Oreo-package task. A policy fine-tuned on 105 real teleoperated episodes achieved 18/20 (90%) under the same protocol. These results are based on one object and 20 trials per policy and are therefore reported as preliminary evidence rather than a general performance claim. 
+
+CCS Concepts 
+
+• Computing methodologies → Robotics ; Machine learning ;Computer vision. 
+
+Keywords 
+
+synthetic data generation, vision-language-action models, genera-tive video models, robot manipulation, imitation learning, diffusion transfer, action extraction 
+
+1 Introduction 
+
+Vision-Language-Action (VLA) policies for robot manipulation im-prove with the diversity of the demonstrations they are trained on – different objects, grasp poses, backgrounds, and task configurations. In practice, that diversity is bottlenecked by how the demonstra-tions are collected: teleoperated data collection requires human operator time, and additional objects or scene configurations can require repeated collection sessions. A LoRA-fine-tuned Cosmos-3 video model [5] can generate robot manipulation clips from a starting frame, while RoboHaMeR can recover robot trajectories from RGB without proprioceptive logs. Together, they turn generated clips into labeled demonstrations. DataForgeVLA controls the starting scene by removing the hands and object from a real seed frame, then inserting a MuJoCo [15] robot overlay and reconstructed object at sampled poses. A transfer model converts this low-fidelity composite to a photorealistic first frame before video generation and action extraction (Section 3). The primary artifact is a documented, machine-readable corpus of synthetic RGB demonstrations paired with pose-valued action 
+
+1arXiv:2611.34287v1 [cs.RO] 25 Nov 2026 Kurchev et al. 
+
+labels, together with a description of its generation and processing procedure. By generating additional manipulation demonstrations from a limited set of human-teleoperated episodes, our approach may reduce the need for repeated teleoperation across different robot and object configurations. This capability is relevant to HRI settings in which collecting demonstrations requires substantial human involvement and may entail operator fatigue and cognitive load. Our contributions are: 
+
+• a LeRobot v2.1 dataset containing 340 episodes and 32,340 synchronized frames for eight object-conditioned pick tasks, including video, actions, language annotations, statistics, and per-sample quality decisions; 
+
+• a description of a construction procedure combining con-trolled scene recomposition, generative video, and RGB-to-action extraction, reusing models trained on teleoperated demonstrations to create the generated demonstrations without additional teleoperation; 
+
+• preliminary evidence – a 16/20 (80%) real-world success rate for a pretrained GR00T N1.6 policy fine-tuned exclusively on the 300 quality-screened episodes on one object – that the extracted labels can support real-robot execution. 
+
+2 Related Work 
+
+CACTI [11], GenAug [4], and ROSIE [18] alter the appearance of objects, backgrounds, and distractors while retaining recorded ac-tion trajectories. MimicGen [12] retargets demonstrations to new object poses in simulation, which requires simulation assets and task definitions and can introduce a visual and contact-dynamics sim-to-real gap. Real2Render2Real [17] synthesizes robot trajec-tories from tracked object motion, while DemoGen [16] adapts trajectories using edited point-cloud observations. Video world models can also generate the motion itself. Dream-Gen [6] fine-tunes a video model on teleoperated data, generates video from an initial image, and infers pseudo-actions with an inverse-dynamics or latent-action model. Its humanoid evaluation reports real-robot generalization after teleoperation of one pick-and-place task in one environment. PhysicalAgent [10] uses gen-erated video during execution, proposing a new motion when the robot fails. Like DreamGen, DataForgeVLA stores generated clips with recovered trajectories for policy training, with explicit con-trol over the initial robot pose and the object’s identity and pose through scene recomposition. AutodidactWAM [8] fine-tunes a world-action model’s action branch with trajectories recovered from its own videos. If a model trained this way can generate action labels that support downstream policy training, it could supply both the clip and its labels without a separate RoboHaMeR pass at generation time. Human footage offers a source of motions that were physically demonstrated. Phantom [9] uses hand-pose estimation and visual editing to turn human videos into robot training data. AgenticFo-cus [7] retargets hand motion from first-person video to a humanoid while preserving the objects in the resulting views. Retargeted hu-man grasps could complement the motions generated from recom-posed scenes in DataForgeVLA. Our pipeline uses Cosmos-3 [1] for transfer and video generation, GR00T N1.6 [2] for policy training, and SAM 2 [14] and SAM 3D [3] for hand segmentation and object reconstruction. RoboHaMeR, a robot-specific adaptation of HaMeR [13], recovers the trajectories directly from RGB (Section 3.3). Video artifacts and extraction errors can affect the resulting labels. 
+
+3 Dataset Construction 
+
+DataForgeVLA has two stages that are trained/used in sequence: first, an edge-to-RGB transfer model is trained once to make Mu-JoCo overlays photorealistic (Section 3.1); second, that transfer model is used inside a per-scene generation loop that produces new (video, action) training pairs (Section 3.2). Figure 1 summarizes both stages. 
+
+3.1 Training an Edge-Consistent RGB Transfer Model 
+
+The goal of this stage is a model that, given an edge map derived from a MuJoCo-rendered robot overlay, synthesizes a photorealistic RGB frame with correctly posed, plausible robot hands – so that later, synthetic overlays (Section 3.2) can be converted into training-quality images. Training pairs are built without manual annotation, by exploiting a calibrated camera and ground-truth robot poses recorded during ordinary data collection: (1) From a real frame, SAM 2 provides segmentation masks for the robot’s hands; those masked regions are then removed by a separate inpainting model, leaving a background plate with no robot hands. (2) The ground-truth robot pose for that frame is rendered in MuJoCo and composited onto the inpainted plate. Because the camera is calibrated and the pose is ground truth, the rendered overlay aligns closely with where the real hands were. (3) The composite is converted to an edge map, discarding the overlay’s (synthetic, low-fidelity) texture and keeping only its geometry. (4) The pair (edge map, original real RGB frame) is used to LoRA fine-tune the Cosmos-3 transfer model for 1,000 steps on the 105 teleoperated seed episodes, i.e., the model learns to map MuJoCo-overlay geometry back to the photorealistic appearance that originally produced it. Camera calibration and ground-truth joint configurations pro-vide geometric alignment, making manual pose annotation unnec-essary. 
+
+3.2 Synthetic Scene Recomposition and Dataset Generation 
+
+Given the transfer model from Section 3.1, each synthetic training example uses the first frame of one real teleoperated episode as a tabletop scene source and an object asset as follows: (1) Scene emptying. SAM 2 provides segmentation masks for the robot’s hands; those masked regions are then re-moved via a separate inpainting model, as in Section 3.1. SAM 3D reconstructs the Oreo asset from that frame and the seven other object assets from separate photographs. Further inpainting removes the Oreo package, leaving an empty tabletop background. 
+
+> 2DataForgeVLA
+
+(2) Resampling. A MuJoCo robot overlay is rendered at a newly sampled pose, and the extracted 3D object asset is composited at a newly sampled position and orientation, onto the empty plate. Because the object exists as a 3D asset and the robot pose comes from MuJoCo rather than a recording, this step is not limited to combinations that were ever physically observed together. (3) Transfer. The resampled composite is converted to an edge map and passed through the transfer model (Section 3.1), producing a photorealistic first frame for the new scene configuration. (4) Video generation. The synthesized first frame is fed to a Cosmos-3 video model (LoRA-fine-tuned for 2,500 steps on the 105 teleoperated seed episodes), conditioned on a short task instruction (e.g., “pick up the object and place it in the center of the frame”). Cosmos-3 generates the clip at 30 fps (≈193 frames, ≈6.4 s); the raw MP4 is stored at the native 30 fps. (5) Action extraction. The generated clip is downsampled from 30 fps to 15 Hz (every other frame) before RoboHaMeR processes it; this yields 97 frames for the standard ≈6.4 s clips (320 episodes) and 65 frames for the 4-second vari-ations (20 episodes). RoboHaMeR’s predictions are retar-geted through the robot kinematic model and stored as per-frame absolute robot states and actions. (6) Quality annotation. We screen each generated clip for overall consistency using the procedure in Section 3.4 and store the resulting decisions and scores in the accepted and rejected separate files. The output of this loop is a (video, action) pair that did not require additional teleoperation to produce. Repeating it with dif-ferent sampled robot/object configurations allows the dataset to expand beyond the configurations physically observed in the seed data, rather than being limited to combinations that were directly collected. The generated corpus contains all 340 generated episodes, one per generation attempt. The VLM filter rejected 40 episodes and accepted 300 (88.2% of attempts) for policy fine-tuning. The preliminary result below (Section 5) uses this accepted subset. The full corpus contains 200 clips of the Oreo package and 20 clips for each of apple, charger, drink, red ball, tissues, toothpaste, and toy. One real tabletop frame and separate object photographs yielded 170 recomposed conditioning frames, each paired with two video seeds to produce 340 clips: 100 frames for Oreo and 10 per other object. The real source collection comprises 105 unique annotated teleoperated episodes used to train the transfer, video, and action-extraction models. 
+
+3.3 RoboHaMeR Label Generation 
+
+RoboHaMeR adapts the pretrained HaMeR ViT-H encoder and trans-former decoder [13] to the Unitree G1 with BrainCo hands. A hand detector supplies per-frame crops; left-hand crops are mirrored into a canonical hand frame. The network predicts six normalized actuator commands, a 6D representation of wrist rotation that is converted to 𝑆𝑂 (3), and camera-to-palm depth. Inverse kinematics retargets these to the G1 model; temporal tracking and a physi-cal jump gate are applied before export. Trained on the same 105 
+
+Table 1: Full 46D corpus and archive metadata.          
+
+> Item Value Episodes / synchronized frames 340 / 32,340 Object categories / task strings 8 / 8 Video files 340 MP4 (H.264, 640 ×392, 15 Hz) Trajectory files 340 Parquet Episode length 97 or 65 frames Metadata / quality files 7 / 3 Official split train: episodes 0–339 Archive license MIT
+
+seed episodes, the extractor achieves 3.57 mm mean palm depth er-ror, 0.734 mm mean forward-kinematics keypoint error, and 0.0094 MAE on actuator commands on the held-out split. The keypoint error is measured over the 11 physical joints of the BrainCo hand in a root-relative frame, isolating articulation accuracy from global wrist positioning. While a 21-point MANO-compatible skeleton is extrapolated for 2D visual tracking, the 3D metric reflects pure joint-space prediction accuracy. 
+
+3.4 VLM Quality Filter 
+
+For each clip, we process up to 256 frames. The Cosmos3-Nano judge first evaluates the full clip, then evaluates four shorter, over-lapping temporal windows. Each segment contains approximately 40% of the sampled frames. We disable generation sampling and instruct the judge to return only 1 (accept) or 0 (reject). The full-clip judgment checks whether the requested manipula-tion is completed with the correct object and target, plausible hand to object contact, and coherent motion. Segment judgments check object correspondence, shape consistency, and physical plausibility. These local checks help catch brief failures that may be overlooked when judging the clip as a whole, such as an object fragmenting, disappearing, or jumping during the action. Let 𝑠 clip denote the full-clip judgment and 𝑠 1, . . . , 𝑠 4 the segment judgments, each in {0, 1}. An episode is accepted only if all five judgments equal 1, min (𝑠 clip , 𝑠 1, 𝑠 2, 𝑠 3, 𝑠 4) = 1.
+
+The decisions and model responses with scores are retained in separate accepted and rejected JSONL manifests. 
+
+4 Dataset Description and Usage 
+
+The public DataForgeVLA archive is available at https://huggingface. co/datasets/mws-physical-ai/dataforgevla-340. It contains both the 46D kinematic corpus and the 13D right-side training export for all 340 generated episodes, together with metadata, an MIT license, and quality-decision manifests for 300 accepted and 40 rejected episodes. The archive also includes the 13D converter, the training configuration, and the accepted episode IDs. The 46D Parquet records contain observation.state , action ,timestamps, frame and episode indices, and task indices mapped to instructions in the metadata. These trajectories use a 46-channel bilateral kinematic export of RoboHaMeR’s recovered MuJoCo pose: seven arm-joint and 16 modeled hand-joint coordinates per side. All 46 values are MuJoCo hinge-joint positions in radians. Per hand, the 
+
+> 3Kurchev et al.
+
+16 coordinates comprise thumb metacarpal, proximal, distal, and tip joints, followed by proximal, distal, and tip joints for each of four fingers. Six hand joints per side are independently actuated. The five tip fields per hand are fixed at zero in the MuJoCo model (zero-based 46D indices 10, 13, 16, 19, 22, 33, 36, 39, 42, 45). In episode 0 (97 frames), observation.state[t] and action[t] are identical at every frame: both store the reconstructed pose 𝑞 𝑡 ; the action 
+
+column represents it as an absolute joint-position command. To support reproducibility, we distinguish between the released 46D kinematic dataset and the 13D control representation used for policy training. The evaluated 13D trajectories were generated di-rectly from the reconstructed 61D MuJoCo poses, using next-frame absolute joint targets. Both representations derive from the same 340 generated episodes. The 13D channels contain seven right-arm joint positions in radians and six right-hand actuator targets nor-malized to their joint ranges. The left side is absent from the policy state and action vectors. The 13D export uses native generated RGB video; it is not a truncation of the 46D Parquet arrays. Let 𝑥 𝑡 
+
+denote its 13D vector at frame 𝑡 . The export stores state [𝑡 ] = 𝑥 𝑡 and action [𝑡 ] = 𝑥 𝑡 +1 at 15 Hz, omitting the final row of each episode. GR00T predicts 16 future absolute joint targets from these video-reconstructed pseudo-labels. Across 340 episodes, this produces 32,000 rows; the evaluated policy used the 300 accepted episodes. Code also defines a compact bilateral 26D control representation (seven arm and six independently actuated hand coordinates per side). No 26D policy was evaluated in the reported robot trials. 
+
+5 Preliminary Results 
+
+As a preliminary assessment of whether the generated action labels provide useful supervision, we fine-tuned a pretrained GR00T N1.6 policy for 20,000 steps exclusively on the 300 quality-screened synthetic episodes, without including real demonstrations in the fine-tuning dataset. We then deployed this specific fine-tuned right-side 13D checkpoint for inference on a real-world pick-and-place task with an Oreo package, where it achieved 16/20 (80%) success across 20 trials. Each trial began from a canonical initial pose (arms bent at the elbows, wrists above the table) with a small random perturbation to the joint configuration. The object was randomly placed within a 15 cm radius of the robot’s operating hand. A trial was scored as successful if the robot grasped the Oreo package and successfully released it into the target plate within a 30-second time-out; no retries or operator interventions were permitted once the trial started. For comparison, we fine-tuned a separate GR00T N1.6 policy for 20,000 steps on 105 real teleoperated Oreo episodes, using the same right-side 13D layout and next-frame action targets. Under the same 20-trial robot protocol, it achieved 18/20 (90%) successes, compared with 16/20 (80%) for the synthetic-data policy. Figure 2 shows the training losses of both policies. 
+
+Compute cost. All training steps are one-time machine costs: RoboHaMeR extractor 5h (40GB GPU), Cosmos-3 transfer LoRA 5h (60GB GPU), Cosmos-3 video LoRA ∼1 day (60GB GPU), GR00T N1.6 fine-tuning 3h (45GB GPU). Generating additional synthetic clips reuses the trained models without further teleoperated demonstra-tions. 0 5k 10k 15k 20k Training step 10 2  
+
+> 10 1
+> 10 0
+> Training loss
+> EMA =0.04
+> Synthetic (300) Real (105) Resume at 10k
+
+Figure 2: Training loss of separate GR00T N1.6 policies on 300 synthetic episodes across eight objects or 105 real Oreo episodes (20k steps each). Thick curves show smoothed losses. The dashed line marks the resumption of the synthetic run at step 10k. Training loss measures the optimization objective, while robot performance is evaluated in the pick-and-place trials. 
+
+6 Discussion and Limitations 
+
+The pipeline has two potentially interacting sources of error: the Cosmos-3 video model may generate implausible motion outside its fine-tuning distribution, and generator artifacts can in turn affect RoboHaMeR’s ability to accurately recover the underlying motion of the generated clip. Under the same Oreo protocol, the real-only policy succeeded in 18/20 trials versus 16/20 for the synthetic-only policy. The two-success difference is descriptive: each policy was tested in only 20 trials, and the training sets differ in size and task composition. Scene diversity is limited to eight object categories and one robot/camera setup. Further trials, a zero-shot control, and broader object coverage are needed. No controlled ablations isolate Scene Recomposition or compare alternative synthesis strategies. The evaluated policy used the 300 accepted episodes; without a matched unfiltered policy, its success does not isolate the effect of quality filtering. The absence of the full generation and action-extraction code and their execution configurations limits independent reproduction of the pipeline. Technical utility was assessed in one autonomous tabletop task. Assessing effects on collection time, operator fatigue, and cognitive load requires a comparative study accounting for seed collection, setup, and quality review. 
+
+7 Conclusion 
+
+We presented DataForgeVLA, a pipeline for generating fully syn-thetic video–action demonstrations. On one Oreo task, GR00T N1.6 trained on 300 accepted synthetic episodes achieved 16/20 (80%) successes, versus 18/20 (90%) for a real-only policy under the same 20-trial protocol. Broader utility requires more objects, trials, and baselines. 
+
+> 4
+
+DataForgeVLA 
+
+Ethics and Privacy Statement 
+
+Teleoperated demonstrations seed synthetic videos of inanimate-object manipulation. No human participants were evaluated. The pipeline could be misused to generate deceptive robot video; use requires a calibrated robot rig and access to its pose data. 
+
+References 
+
+[1] Aditi, Niket Agarwal, Arslan Ali, Jon Allen, Martin Antolini, et al. 2026. Cosmos 3: Omnimodal World Models for Physical AI. arXiv:2606.02800 [2] Johan Bjorck, Fernando Castañeda, Nikita Cherniadev, Xingye Da, Runyu Ding, et al. 2025. GR00T N1: An Open Foundation Model for Generalist Humanoid Robots. arXiv:2503.14734 [3] Xingyu Chen, Fu-Jen Chu, Pierre Gleize, Kevin J. Liang, Alexander Sax, et al. 2025. SAM 3D: 3Dfy Anything in Images. arXiv:2511.16624 [4] Zoey Chen, Sho Kiami, Abhishek Gupta, and Vikash Kumar. 2023. GenAug: Retargeting Behaviors to Unseen Situations via Generative Augmentation. In 
+
+Robotics: Science and Systems (RSS) .[5] Edward J Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, et al. 2022. LoRA: Low-Rank Adaptation of Large Language Models. In 
+
+Proc. Int. Conf. on Learning Representations .[6] Joel Jang, Seonghyeon Ye, Zongyu Lin, Jiannan Xiang, Johan Bjorck, Yu Fang, et al. 2025. DreamGen: Unlocking Generalization in Robot Learning through Video World Models. In Proc. Conf. on Robot Learning (CoRL) .[7] Iaroslav Kolomiets, Miguel Altamirano Cabrera, Artem Lykov, Jeffrin Sam, Dmitrii Iarchuk, Yara Mahmoud, Daniia Zinniatullina, Mikhail Konenkov, and Dzmitry Tsetserukou. 2026. AgenticFocus: Object-Preserving Mixed Real-ity Synthesis from Human FPV Video for Dexterous Humanoid Learning. arXiv:2607.08857 [cs.RO] [8] Sergei Kurchev, Iaroslav Kolomiets, Miguel Altamirano Cabrera, Artem Lykov, and Dzmitry Tsetserukou. 2026. AutodidactWAM: Cross-Modal Self-Distillation from Generated Video to Robot Actions. arXiv:2610.08119 [cs.RO] [9] Marion Lepert, Jiaying Fang, and Jeannette Bohg. 2025. Phantom: Training Robots Without Robots Using Only Human Videos. In Proceedings of the 9th Conference on Robot Learning (Proceedings of Machine Learning Research, Vol. 305) .4545–4565. https://proceedings.mlr.press/v305/lepert25a.html [10] Artem Lykov, Jeffrin Sam, Hung Khang Nguyen, Vladislav Kozlovskiy, Yara Mahmoud, Valerii Serpiva, Miguel Altamirano Cabrera, Mikhail Konenkov, and Dzmitry Tsetserukou. 2025. PhysicalAgent: Towards General Cognitive Robotics with Foundation World Models. arXiv:2509.13903 [cs.RO] [11] Zhao Mandi, Homanga Bharadhwaj, Vincent Moens, Shuran Song, Aravind Rajeswaran, and Vikash Kumar. 2022. CACTI: A Framework for Scalable Multi-Task Multi-Scene Visual Imitation Learning. arXiv:2212.05711 [12] Ajay Mandlekar, Soroush Nasiriany, Bowen Wen, Iretiayo Akinola, Yashraj Narang, Linxi Fan, Yuke Zhu, and Dieter Fox. 2023. MimicGen: A Data Genera-tion System for Scalable Robot Learning using Human Demonstrations. In Proc. Conf. on Robot Learning (CoRL) .[13] Georgios Pavlakos, Dandan Shan, Ilija Radosavovic, Angjoo Kanazawa, David Fouhey, and Jitendra Malik. 2024. Reconstructing Hands in 3D with Transformers. In Proc. IEEE/CVF Conf. on Computer Vision and Pattern Recognition (CVPR) .doi:10.1109/CVPR52733.2024.00938 [14] Nikhila Ravi, Valentin Gabeur, Yuan-Ting Hu, Ronghang Hu, Chaitanya Ryali, Tengyu Ma, et al. 2025. SAM 2: Segment Anything in Images and Videos. In Proc. Int. Conf. on Learning Representations (ICLR) .[15] Emanuel Todorov, Tom Erez, and Yuval Tassa. 2012. MuJoCo: A physics engine for model-based control. In Proc. IEEE/RSJ Int. Conf. on Intelligent Robots and Systems . IEEE, 5026–5033. [16] Zhengrong Xue, Shuying Deng, Zhenyang Chen, Yixuan Wang, Zhecheng Yuan, and Huazhe Xu. 2025. DemoGen: Synthetic Demonstration Generation for Data-Efficient Visuomotor Policy Learning. In Proceedings of Robotics: Science and Systems . doi:10.15607/RSS.2025.XXI.157 [17] Justin Yu, Letian Fu, Huang Huang, Karim El-Refai, Rares Andrei Ambrus, Richard Cheng, Muhammad Zubair Irshad, and Ken Goldberg. 2025. Real2Render2Real: Scaling Robot Data Without Dynamics Simulation or Robot Hardware. In Pro-ceedings of the 9th Conference on Robot Learning (Proceedings of Machine Learning Research, Vol. 305) . 547–577. https://proceedings.mlr.press/v305/yu25a.html [18] Tianhe Yu, Ted Xiao, Jonathan Tompson, Austin Stone, Su Wang, Anthony Brohan, Jaspiar Singh, Clayton Tan, Dee M, Jodilyn Peralta, Karol Hausman, Brian Ichter, and Fei Xia. 2023. Scaling Robot Learning with Semantically Imagined Experience. In Robotics: Science and Systems (RSS) .5

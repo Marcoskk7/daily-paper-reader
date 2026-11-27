@@ -1,0 +1,2425 @@
+EmbodiedStudio
+A Task-Driven Simulation Generation Platform for
+Embodied Learning and Evaluation
+Yang Zhao
+Xubo Yang*
+Shanghai Jiao Tong University
+*Correspondence: yangxubo@sjtu.edu.cn
+Abstract
+Training and evaluating robots across diverse tasks requires a supply of simulation environments suited to those tasks.
+While recent scene and task generators offer a promising way to expand this supply, delivering a usable task environment
+still faces two practical gaps: generated scenes that look plausible in appearance often fail to support the intended
+task interactions or remain physically stable in simulation, and generated scoring programs frequently attempt task
+conditions without implementing them faithfully. We present EmbodiedStudio, a task-driven simulation generation
+platform that bridges these gaps by jointly authoring scene, task, robot-behavior, and rubric programs under closed-loop
+simulation feedback and independent review. Crucially, as the coding agent iteratively debugs scenes, behaviors, and
+stateful rubrics in simulation, this closed-loop process natively yields both forward construction experience for learning
+to build environments and physical execution experience for policy learning, all bound to frozen environment revisions
+for repeatable evaluation. Across scene generation, rubric evaluation, ablations, and learning studies, EmbodiedStudio
+substantially improves task readiness and rubric faithfulness while improving physical stability and retaining actionable
+supervision signals for layout authoring and policy adaptation.
+Project page
+|
+Video walkthrough
+|
+Robot recordings
+Figure 1. Task-conditioned simulation scenes and their associated experience. Top: generated tabletop, single-room, and
+multi-room scenes, arranged in a shared display space with whole-scene scaling and architectural cutaways. The foreground
+shows 16 integrated robot models at a common display scale. Bottom: construction revisions and feedback (left), scene-bound
+task rubrics evaluated on recorded states (center), and robot execution experience (right).
+arXiv:2611.32534v1  [cs.RO]  24 Nov 2026
+
+
+EmbodiedStudio
+2
+1 Introduction
+Robots must operate across varied objects, layouts, and interaction conditions. Simulation can supply environments for
+practicing and assessing these capabilities [4, 19], yet each task scene requires suitable assets, physical relationships,
+and task definitions [24, 31]. Scaling this supply calls for generating complete, task-ready simulation environments
+rather than static 3D layouts alone.
+Task readiness extends well beyond visual plausibility. Opening a drawer, placing a pen inside, and closing it requires
+an operable mechanism, unobstructed workspace, usable interior volume, and scoring logic that captures the ordered
+sequence. Although recent work advances scene and task generation from single-pass layout prediction to physics-aware
+optimization and multi-turn agentic refinement [7, 21, 33, 36, 38, 40], two practical gaps remain between generating a
+scene and delivering a usable task environment. First, generated scenes that match object requests in appearance often
+lack task readiness or physical stability when stepped in simulation. Second, generated scoring programs frequently
+attempt the requested conditions yet fail to implement them faithfully, leaving a large gap between requirement coverage
+and correct expression.
+Bridging these gaps requires shifting from standalone scene synthesis to joint authoring of scenes, robot behaviors,
+and task rubrics under closed-loop simulation feedback and independent review, verifying physical readiness and
+scoring fidelity together. Moreover, this closed-loop process unifies two forms of training experience that prior
+pipelines obtain separately or synthetically. Whereas prior work on learning iterative scene construction relies on
+reverse-engineered editing trajectories [40] and robot data generators typically collect trajectories in pre-built or
+separately defined tasks [17, 25], an agent that iteratively debugs scenes, behaviors, and rubrics in simulation natively
+produces both: construction experience, which records forward authoring actions and diagnostic feedback to supervise
+environment-generation models, and execution experience, which records physical robot interactions in the resulting
+scene to train visuomotor policies. Associating both system-generated experiences with the frozen scene, task, and
+executable rubric turns task-driven scene generation into a unified process for authoring evaluable environments while
+capturing learnable construction and execution supervision.
+To this end, we introduce EmbodiedStudio, a task-driven simulation generation platform centered on the executable
+task scene (Figure 1). Given a natural-language request, a coding agent develops coupled scene, task, robot-behavior,
+and rubric programs through simulator observations, physical measurements, execution feedback, and an independent
+internal reviewer. The system retains forward construction histories, executes and records physical robot trajectories
+when requested, and binds stateful rubrics to committed scene facts. Freezing environment revisions decouples scene
+construction from subsequent behavior updates and external policy evaluation under identical task conditions.
+Our main contributions are:
+• Role-separated authoring platform: We introduce EmbodiedStudio, a closed-loop platform that jointly authors
+task-ready scenes, robot behaviors, and rubrics from natural-language requests while separating program authoring
+from physics-grounded measurement and independent review—preventing author self-evaluation bias and unifying
+debugging with forward construction and execution experience capture.
+• Decoupled representation and stateful rubrics: We formulate environments over a factorized representation and
+frozen revisions that decouple spatial ownership, physical relations, task bindings, and robot control from access-
+isolated stateful rubrics, supporting multi-scale synthesis, layout-invariant evaluation, and replayable supervision
+(H𝑥, D𝑥).
+• Empirical study across scenes, rubrics, and learning: Comprehensive evaluations across multi-scale scenes,
+shared-scene rubric faithfulness, mechanism ablations, multi-platform robot rollouts, and downstream layout and
+policy learning demonstrate consistent gains over baselines and verify how simulation feedback and independent
+review drive physical stability.
+
+
+EmbodiedStudio
+3
+Table 1. High-level capability comparison across representative scene, task, and embodied simulation generators.
+Primary
+Focus
+Method
+Tabletop
+Single
+Room
+Multi
+Room
+Sim-Refined
+Scene
+Task-Driven
+Scene
+Behavior Program
+Generation (𝐵)
+Stateful
+Rubric (𝑅)
+Construction
+Exp. (H𝑥)
+Execution
+Exp. (D𝑥)
+Scene Synthesis
+Holodeck [37]
+✓
+✓
+✓
+✗
+✗
+✗
+✗
+✗
+✗
+LayoutVLM [27]
+✓
+✓
+✗
+✗
+✗
+✗
+✗
+✗
+✗
+SceneReVis [40]
+✗
+✓
+✗
+✗
+✗
+✗
+✗
+✓
+✗
+SceneSmith [21]
+✓
+✓
+✓
+✓
+✓
+✗
+✗
+✗
+✗
+EmbodiedGen V2 [31]
+✓
+✓
+✓
+✓
+✓
+✗
+✗
+✗
+✗
+SAGE [33]
+✓
+✓
+✓
+✓
+✓
+✗
+✗
+✗
+✓
+Task & Simulation
+GenSim [30]
+✓
+✗
+✗
+✗
+✓
+✗
+✓
+✗
+✓
+RoboGen [32]
+✓
+✗
+✗
+✗
+✓
+✓
+✗
+✗
+✓
+SimFoundry [24]
+✓
+✗
+✗
+✓
+✓
+✗
+✗
+✗
+✓
+RoboLab [35]
+✓
+✗
+✗
+✓
+✗
+✗
+✓
+✗
+✗
+EmbodiedSmith [22]
+✓
+✓
+✗
+✓
+✓
+✓
+✓
+✗
+✓
+EmbodiedStudio (Ours)
+✓
+✓
+✓
+✓
+✓
+✓
+✓
+✓
+✓
+2 Related Work
+Scene generation and quality.
+Procedural systems such as ProcTHOR and Infinigen Indoors scale indoor creation via
+rule-based synthesis [4, 23], while data-driven models learn layout distributions or semantic graph conditioning [14, 20,
+29]. For open-ended instructions, one-pass and optimization-based methods map language to spatial layouts via LLM
+planning, relational graphs, or differentiable objectives [5, 27, 37, 41], and recent works enforce physical interactivity
+or structural constraints in PhyScene, PhyScene3D, HOG-Layout, ZoneMaestro, and VoxScene [3, 11, 18, 36, 39].
+Beyond single-pass prediction, agentic frameworks iteratively inspect and refine scenes: SceneWeaver, SceneSmith,
+SAGE, and EmbodiedGen V2 equip agents with visual and simulation tools [21, 31, 33, 38], SceneReVis trains a
+reflective model on reverse-engineered editing trajectories via multi-turn RL [40], and SceneEval evaluates text–
+scene semantic alignment [28]. While recent agentic synthesizers such as SceneSmith and SAGE [21, 33] refine
+layouts with visual and physics feedback, geometric plausibility or static stability still does not ensure task-ready
+environments (Table 2). By combining factorized spatial–physical–task grounding across scales with role-separated
+physical measurement and independent read-only review, EmbodiedStudio bridges plausible layout synthesis and
+simulation-ready task scenes (Table 1).
+Task construction, feedback, and evaluation.
+Generative simulation frameworks synthesize task programs,
+demonstrations, or training supervision, as in GenSim, GenSim2, RoboGen, and FactorSim [7, 26, 30, 32]. Whereas
+Eureka optimizes dense reward functions for RL exploration [16], task evaluation requires scoring logic that faithfully
+verifies completion conditions. Standard benchmarks—RLBench, LIBERO, BEHAVIOR-1K, and RoboCasa—provide
+curated task suites [10, 12, 15, 19]. Toward automated task supply, SimFoundry constructs real-to-sim scenes for policy
+learning, RoboLab generates simulation tasks to benchmark generalist policies, and concurrent EmbodiedSmith jointly
+synthesizes assets, scenes, tasks, and demonstrations [22, 24, 35]. Because generated success code often attempts
+task conditions without implementing them faithfully—and prior task generators either target tabletop scales [30, 35],
+omit stateful rubrics and multi-room scenes [32], or couple generation and evaluation within single rooms [22]—we
+formulate evaluation as access-isolated, stateful rubrics grounded in measured physical facts over decoupled task
+bindings and frozen revisions, preserving faithfulness across scales and layout variations.
+Experience generation for policy and layout learning.
+Action generators such as Code as Policies, VoxPoser, and
+ReKep synthesize control programs or keypoint constraints [8, 9, 13], while Scaling Up and Distilling Down couples
+trajectory generation with policy distillation [6]. MimicGen, DemoGen, and RoboTwin 2.0 expand demonstrations
+across spatial variations or domain randomization [2, 17, 34], and concurrent EmbodiedSWE uses coding agents
+to collect long-horizon demonstrations [25]. Whereas demonstration pipelines such as MimicGen, RoboTwin 2.0,
+and EmbodiedSWE [2, 17, 25] operate in pre-built or separately defined tasks—and SceneReVis [40] learns from
+reverse-engineered static edits—EmbodiedStudio unifies interactive authoring and physical execution over task-
+agnostic primitives, natively yielding leak-free forward construction histories (H𝑥) alongside rubric-verified execution
+trajectories (D𝑥) across diverse robot embodiments on the same frozen revisions.
+
+
+EmbodiedStudio
+4
+Figure 2. Scene-centered construction, execution, and feedback. A coding agent develops scene and task programs through
+simulator observations and internal review. Construction experience records this process; execution experience records robot
+interactions in the resulting scene. Task rubrics read measured facts and remain bound to the frozen scene and task during
+subsequent use.
+3 Framework and System Design
+Given a task request and asset library, EmbodiedStudio enforces role separation across authoring, measurement, and
+verification over minimal task-agnostic primitives while keeping task semantics in versioned programs centered on an
+executable scene (Figure 2). The platform operates through decoupled authoring (Figure 2a), closed-loop construction
+and review (Figure 2b), and grounded execution, scoring, and consumer acceptance (Figure 2c).
+3.1 Task conditions and decoupled representation
+Given a request 𝑥and available asset resources A, the agent represents a task instance as a coupled program tuple
+(Figure 2a):
+𝑃= (𝑆,𝑇, 𝐵, 𝑅),
+(1)
+where 𝑆defines scene entities, physical properties, and spatial relationships; 𝑇binds task-relevant entities and
+parameters (e.g., binding food and fridge in Figure 2a); 𝐵specifies robot behavior when requested; and 𝑅defines task
+progress, completion, and termination conditions. Across tabletop, single-room, and multi-room scales, 𝑆organizes
+entities into a unified hierarchical scene tree with stable entity identities, spatial bounds, and functional roles. Unlike
+rigid single-parent scene trees that conflate geometric ownership with physical support, spatial ownership, coordinate
+frames, physical support or containment relations, and task bindings are factorized separately—so an object inside an
+articulated drawer is supported by it without becoming its rigid kinematic child, and layout seeds can vary without
+rewriting scoring code.
+Compiling (𝑆,𝑇, 𝑅) produces an immutable revision 𝑊𝑣= Build(𝑆,𝑇, 𝑅; A) as the canonical visual–physics authority,
+grounding geometry, rendered views, task bindings, rubric logic, and embodiment interfaces in native bindings
+(decoupling task semantics from robot morphologies and controllers 𝐵). Parameterized ranges in 𝑆compile distinct
+layout seeds into separate revisions 𝑊𝑣(e.g., train/test splits), while 𝐵evolves independently against fixed 𝑊𝑣.
+3.2 Scene construction and construction experience
+During construction (Figure 2b), the native coding agent operates on the same unified build-and-execution interface
+used for production, sourcing assets, authoring spatial relations, and configuring robots without a separate trace pipeline.
+
+
+EmbodiedStudio
+5
+Asset sourcing prioritizes simulation-ready articulated and curated libraries before general 3D repositories, falling back
+to self-contained online retrieval or procedural asset scripts when gaps arise. At iteration 𝑘, conditioned on 𝑥, current
+programs 𝑃𝑘, and evidence 𝐸𝑘, the agent selects an edit or tool action 𝑢𝑘= G𝜃(𝑥, 𝑃𝑘, 𝐸𝑘), observing simulator or
+review feedback 𝑣𝑘(build diagnostics, renders, physical measurements, and rollouts) into 𝐸𝑘+1 and applying diffs
+Δ𝑃𝑘to obtain 𝑃𝑘+1. Rather than author self-approval, an independent reviewer inspects renders, measurements,
+and bindings in 𝑃𝑘+1, 𝐸𝑘+1 from an isolated read-only context against 𝑥(without edit access or authority to bypass
+measurements, e.g., flagging cabinet trim obstructing the jar area in Figure 2b), prompting revisions before delivery.
+We retain the observable forward construction history H𝑥=  𝑥, {(𝑢𝑘, 𝑣𝑘, Δ𝑃𝑘)}𝐾
+𝑘=1
+, where trace references link
+rendered images, code revisions, and diagnostic outcomes across all attempts, including failed or interrupted steps. To
+prevent future-information leakage when supervising environment-authoring models (Section 4.6), each training input
+exposes only context visible prior to decision 𝑢𝑘, while subsequent consequences are recorded separately.
+3.3 Robot execution and interaction experience
+For robot execution (Figure 2c, top), the agent authors manipulation stages, spatial goals, motion constraints, and
+recovery strategies in 𝐵using task-agnostic motion planning and control primitives. Candidate plans execute inside an
+isolated boundary via closed-loop steps receiving only declared observations 𝑜𝑡(never privileged simulator handles or
+state overrides), stepping 𝑊𝑣under frozen behavior 𝐵𝑏to yield physical trajectories 𝜏𝑣,𝑏= Run(𝑊𝑣, 𝐵𝑏). Each episode
+records step-wise observations 𝑜𝑡, requested and executed control actions 𝑎𝑡, measured physical states, and rubric
+outputs 𝑦𝑡, linked to revisions (𝑣, 𝑏) and the initial state alongside cameras, action conventions, and simulation clocks.
+Failed and interrupted rollouts are preserved explicitly, while successful episodes form a rubric-verified demonstration
+subset within D𝑥for policy learning (Section 4.7).
+3.4 Task rubrics and environment use
+To evaluate task execution faithfully (Figure 2c, bottom), the agent authors the rubric program 𝑅from task requirements
+and scene bindings prior to scoring rollouts. For multi-stage tasks—such as opening a drawer, inserting a pen, and
+closing it, or placing food inside a refrigerator and closing the door (Figure 2)—the rubric tracks ordered events and
+persistent conditions through a finite-state transition:
+(𝑧𝑡+1, 𝑦𝑡) = 𝑅(𝑇, 𝑓𝑡, 𝑧𝑡),
+(2)
+where 𝑓𝑡denotes committed simulator measurements at step 𝑡, 𝑧𝑡is the rubric’s internal finite state, and 𝑦𝑡reports
+step-wise progress, reward, completion, termination, and diagnostic details. 𝑅executes in a read-only isolated process
+with no simulator control handles, separating policy observations 𝑜𝑡from privileged measurements 𝑓𝑡. Because 𝑊𝑣and
+𝑅are frozen, scores can be deterministically recomputed from logged states and audited independently (Section 4.4).
+Finally, an evaluable package E𝑥bundles (𝑊𝑣,𝑇, 𝑅) with a standard rollout interface and is accepted only when
+independent downstream consumers reload, replay, and recompute records in fresh processes, linking E𝑥to H𝑥and
+D𝑥.
+4 Experiments
+4.1 Experimental setup
+Our evaluation answers four questions: (Q1) whether joint authoring improves both semantic alignment and task
+readiness over existing scene generators (Section 4.2); (Q2) whether scene-bound rubrics faithfully express original task
+requirements (Section 4.4); (Q3) how simulation-feedback revision and independent review contribute to generation
+quality (Section 4.5); and (Q4) whether the resulting physical interactions and construction histories support downstream
+robot execution and learning (Sections 4.3, 4.6–4.7).
+
+
+EmbodiedStudio
+6
+Table 2. Scene quality and mechanism ablations across 50 common requests. Means weight tasks equally (↑higher is better;
+MATCH/READY/GEO/PHYS in [0, 100], VIS in 1–5).
+Method / Variant
+MATCH
+READY
+GEO
+PHYS
+VIS
+Holodeck
+23.19
+11.38
+77.36
+60.76
+1.68
+LayoutVLM
+51.93
+22.88
+73.74
+43.60
+2.35
+SAGE
+59.55
+44.80
+86.08
+62.68
+2.59
+EmbodiedGen V2
+26.66
+4.23
+80.34
+72.71
+2.31
+SceneSmith
+74.26
+69.25
+90.86
+71.19
+2.77
+EmbodiedStudio (Full)
+97.63
+98.36
+99.07
+79.84
+2.95
+w/o simulation-feedback revision
+96.90
+97.39
+99.10
+60.38
+2.81
+w/o independent review
+98.04
+98.00
+97.64
+59.35
+2.91
+Requests.
+The common suite contains 50 natural-language task requests: 20 tabletop, 20 single-room, and 10
+multi-room. The rubric study reuses the 20 tabletop environments. The complete request list is provided in the
+supplementary material.
+Baselines.
+For scene generation, we compare against language-conditioned layout methods (Holodeck [37], Lay-
+outVLM [27]) and agentic simulation-scene generators (SAGE [33], EmbodiedGen V2 [31], SceneSmith [21]). Each
+baseline retains its own asset pipeline, stopping rules, and iteration limits. For rubric generation, GenSim [30],
+RoboGen [32], and RoboLab [35] author scoring programs for shared frozen scenes (Section 4.4).
+Metrics.
+Scene quality is measured by request matching (MATCH), environment-side task readiness (READY),
+geometric validity (GEO), physical stability (PHYS), and visual quality (VIS): MATCH checks requested objects,
+counts, and attributes; READY assesses workspace clearances, reachability, and operable mechanisms; GEO checks
+interpenetration and placement bounds; PHYS evaluates settling and support stability under simulation stepping; and
+VIS rates visual realism and layout coherence. The first four use a [0, 100] scale and VIS averages 1–5 ratings; all
+are higher-is-better, and means weight the 50 requests equally. Delivered scenes undergo unified conversion into a
+common evaluation representation that preserves original geometry, native interaction definitions, and measured scene
+properties without repair. Metric criteria and evaluation protocols are detailed in the supplementary material.
+Implementation details.
+All six methods use gpt-6.1-sol with high reasoning effort. EmbodiedStudio runs
+the native Codex CLI with Isaac Sim 6.0.0.1 and resolves assets via tiered priority across simulation-ready libraries
+(ArtVIP, RoboDojo, RoboCasa365, NVIDIA SimReady), general repositories (Objathor/Objaverse, YCB, ambientCG),
+online retrieval, and procedural asset programs. Hardware, baseline configurations, and training hyperparameters for
+the learning studies are listed in the supplementary material.
+4.2 Scene fidelity and task readiness
+Table 2 reports aggregate MATCH, READY, GEO, PHYS, and VIS across the 50-request suite. EmbodiedStudio
+leads all five scene-generation baselines across every metric, reaching 97.63 MATCH, 98.36 READY, and 99.07 GEO,
+compared with 74.26 MATCH and 69.25 READY for the strongest baseline, SceneSmith (gaps of 23.36 and 29.11
+points, respectively). Beyond aggregate averages, the baseline scores reveal a sharp disconnect between local geometry
+or stability and task readiness: EmbodiedGen V2 attains higher physical stability (72.71 PHYS) than LayoutVLM
+(43.60) and SAGE (62.68), yet scores only 26.66 MATCH and 4.23 READY; even SceneSmith achieves 90.86 GEO
+while trailing by nearly 30 points in READY. Thus, locally plausible geometry or static stability does not automatically
+yield task-ready environments.
+Figure 3 illustrates these differences across tabletop, single-room, and multi-room requests. In the selected Embodied-
+Studio outputs, target objects and distractors sit cleanly in a tray and receiving box (top), dishes are staged in a rack on
+
+
+EmbodiedStudio
+7
+Holodeck
+LayoutVLM
+SAGE
+EmbodiedGen V2
+SceneSmith
+EmbodiedStudio
+Tabletop
+Transfer selected objects from a tray
+Top: frontal overview  /  Bottom: operation region
+Single room
+Put dishes away in a kitchen
+Top: frontal overview  /  Bottom: operation region
+Multi-room
+Clear a dining table across rooms
+Top: frontal overview  /  Bottom: operation region
+Figure 3. Qualitative comparison across three scales. Each row pair shows a whole-scene overview (top) and its outlined
+operation detail (bottom) for tabletop object selection, single-room kitchen storage, and multi-room table clearing.
+the kitchen counter beside reachable storage cabinets (middle), and dishes and food containers span a dining table
+connected to a kitchen (bottom), preserving clear workspace margins for manipulation.
+4.3 Robot interaction examples
+Figure 4 illustrates successful recorded episodes across four platforms and manipulation demands: Franka Panda opens
+a drawer, inserts a pen and closes it; Aloha-AgileX packs designated objects and closes a storage box; Galaxea R1
+Pro removes two empty packages while preserving the toiletries; and Husky A200 with Kinova Gen3 delivers a bowl
+before a spoon. Keyframes are rendered from committed states, and success comes from the original frozen episode
+rubrics. The complete records retain earlier attempts, including those preceding the drawer episode’s completion at
+149.55 s. Together, these examples illustrate multi-stage manipulation and cross-room delivery across diverse robot
+morphologies.
+4.4 Shared-scene rubric study
+To isolate rubric quality from scene differences, GenSim, RoboGen, and RoboLab generate scoring programs for
+the same 20 frozen tabletop environments and original requests. Each baseline’s scoring logic is retained, with joint
+conventions aligned to the shared scene; EmbodiedStudio is evaluated on its delivered programs from the full workflow.
+
+
+EmbodiedStudio
+8
+(a) Franka Panda: pen storage
+0.0 s
+Initial
+120.0 s
+Insert pen
+149.0 s
+Closed
+(b) Aloha-AgileX: box packing
+0.0 s
+Initial
+12.0 s
+Packing
+18.6 s
+Closed
+(c) Galaxea R1 Pro: litter disposal
+0.0 s
+Initial
+19.0 s
+Carry litter
+26.8 s
+Disposed
+(d) Husky + Kinova Gen3: delivery
+0.0 s
+Initial
+33.2 s
+Bowl placed
+87.86 s
+Spoon placed
+Figure 4. Successful recorded interactions across four robot platforms. Three chronological states per episode: (a) Franka
+Panda stores a pen in a drawer; (b) Aloha-AgileX packs and closes a box; (c) Galaxea R1 Pro disposes of litter; (d) Husky A200
+with Kinova Gen3 delivers a bowl followed by a spoon. Original episode records report success in all four cases.
+Table 3. Shared-scene rubric evaluation on 20 tasks (%). BA/Acc./FPR/FNR use valid replay outputs; LBC covers all layout
+probes.
+Source review
+State replay
+Layout
+Method
+Cov.↑
+Expr.↑
+BA↑
+Acc.↑
+FPR↓
+FNR↓
+LBC↑
+GenSim
+71.97
+38.01
+73.53
+75.49
+20.59
+32.35
+52.50
+RoboGen
+93.67
+62.65
+50.00
+66.67
+0.00
+100.00
+27.50
+RoboLab
+94.25
+56.85
+73.13
+80.00
+6.25
+47.50
+60.00
+EmbodiedStudio
+96.25
+92.39
+82.50
+88.24
+0.00
+35.00
+83.75
+The 20 requests decompose into 65 necessary requirements. Each of the 80 artifacts receives three independent reviews
+under the same fixed gpt-6.1-sol configuration with access to original requests, scene facts, active scoring sources,
+bindings, and relevant dependencies. For task 𝑖with 𝑛𝑖requirements, coverage 𝑐𝑖𝑗∈{0, 1} records whether a predicate
+attempts requirement 𝑗, and correct expression 𝑞𝑖𝑗∈{0, 1
+2, 1} records incorrect/missing, partial/uncertain, or correct
+implementation, giving 𝐶𝑖= 1
+𝑛𝑖
+Í
+𝑗𝑐𝑖𝑗and 𝑄𝑖= 1
+𝑛𝑖
+Í
+𝑗𝑞𝑖𝑗averaged over three reviews per task and weighted equally
+across tasks.
+Table 3 shows that EmbodiedStudio achieves 96.25% coverage (Cov.) and 92.39% correct expression (Expr.), exceeding
+the strongest baseline by 29.74 points on expression.
+We additionally replay 120 simulator-state sequences or controlled fragments (two successful and four unsuccessful
+instances per task) through the four delivered scoring programs using independently measured task labels, reporting
+balanced accuracy (BA), accuracy (Acc.), false-positive rate (FPR), and false-negative rate (FNR) over valid binary
+outputs (details in supplementary). EmbodiedStudio achieves the highest BA (82.50%) and Acc. (88.24%), with 0.00%
+FPR across 79 valid negative instances and 35.00% FNR. On 80 counterfactual layout probes with unchanged scoring
+sources and updated external task parameters, EmbodiedStudio reaches 83.75% layout balanced correct-output rate
+(LBC) versus 27.50%–60.00% for the baselines, validating our decoupled task binding and stateful rubric design.
+4.5 Scene-generation mechanisms
+The lower block of Table 2 isolates the two closed-loop mechanisms from Section 3 under identical requests, model
+configuration, asset access, and budgets: w/o simulation-feedback revision removes post-build rendered images
+and physical/execution measurements from authoring and review while keeping static source checks, whereas w/o
+independent review retains simulator feedback for author self-revision while removing the separate reviewer.
+Across all three variants, MATCH and READY remain within 1.2 points of one another (96.90–98.04 MATCH and
+
+
+EmbodiedStudio
+9
+(a) Bowl-stacking area
+(b) Study corner
+Before
+After
+Before
+After
+(c) Sofa and coffee table
+(d) Wardrobe placement
+Before
+After
+Before
+After
+Figure 5. Layout details before and after fine-tuning on construction trajectories. Each pair shows matched crops under
+shared lighting using the base checkpoint (left) and the fine-tuned checkpoint (right).
+Table 4. 𝜋0.5 adaptation on a held-out layout per task. Mean rubric scores over five rollouts per task, scaled to [0, 100].
+Policy checkpoint
+Apple Blocks Mean
+Before fine-tuning
+0.00
+0.00
+0.00
+After fine-tuning
+32.00
+35.09 33.55
+97.39–98.36 READY), indicating that open-loop coding or author self-iteration already places requested objects in
+plausible task regions. In contrast, PHYS drops sharply from 79.84 in the full system to 60.38 without simulation
+feedback (-19.46) and 59.35 without independent review (-20.49). Thus, achieving physical stability requires both
+closed-loop simulator evidence and an independent reviewer beyond the author’s own iteration.
+4.6 Supervising object placement from construction histories
+To test whether the leak-free forward construction histories H𝑥(Section 3) provide usable supervision for scene
+authoring, we fine-tune a 27B Qwen model on object-placement examples extracted from the construction trajectories
+exported by EmbodiedStudio. At inference, both the base and fine-tuned checkpoints receive the same request, fixed
+room structure, and asset catalog, and predict object placements to build the scene. Figure 5 compares initial scene
+renders on four scenes: after fine-tuning, the marked bowl-stacking area is clearly formed (Figure 5a), the desk and
+chair form a coherent study corner (Figure 5b), the sofa and coffee table are separated cleanly (Figure 5c), and the
+wardrobe sits flush against the far wall (Figure 5d).
+4.7 Policy adaptation from execution experience
+We next verify whether the recorded interaction datasets D𝑥provide valid visuomotor supervision for task-level policy
+adaptation. Starting from the base 𝜋0.5 checkpoint [1], we fine-tune two task-specific policies with LoRA on 30
+successful simulated demonstrations each: moving an apple into an empty bowl while preserving other objects (Apple),
+and building a stable two-level block structure (Blocks).
+To separate training and evaluation layouts prior to data collection, the scene program generates explicit frozen revisions
+for training and held-out testing by varying object poses and distractor layouts while keeping task semantics, assets,
+robot configuration, and scoring logic fixed (Figure 6). For evaluation, we fix one held-out layout per task and run
+five rollouts per checkpoint under matched inference-noise seeds, camera views, instructions, and control interfaces.
+As reported in Table 4, the base 𝜋0.5 checkpoint scores 0.00 on both tasks, whereas LoRA adaptation raises mean
+rubric scores to 32.00 on Apple and 35.09 on Blocks (33.55 overall); each fine-tuned policy fully completes one of five
+rollouts. Figure 7 compares both checkpoints on Apple: the base policy fails early by 2.30 s, whereas the fine-tuned
+policy grasps and places the apple by 31.95 s.
+
+
+EmbodiedStudio
+10
+a
+b
+c
+d
+Figure 6. Layout seed variation for the Apple task. Training layouts (a–c) and held-out test layout (d) compiled from the same
+scene program with fixed assets and task semantics.
+Before fine-tuning
+0.00 s
+1.50 s
+2.30 s
+After fine-tuning
+0.00 s
+23.00 s
+31.95 s
+Figure 7. Apple placement before and after fine-tuning. Path-traced replay of recorded states.
+5 Conclusion
+We presented EmbodiedStudio, a task-driven simulation platform uniting scene authoring, robot execution, and stateful
+rubrics under frozen revisions. Joint authoring aligns scenes with task requirements, while simulator feedback and
+independent review improve stability and capture construction histories and demonstrations. EmbodiedStudio improves
+readiness, stability, and rubric faithfulness while providing supervision for layout and policy adaptation.
+LLM Usage Statement
+Large language models assisted with system and plotting code development, literature retrieval, and text polishing.
+Scene generation and evaluation in our experiments used gpt-6.1-sol as specified in Section 4. The authors reviewed
+the manuscript, experimental results, and references, and take full responsibility for the submission.
+
+
+EmbodiedStudio
+11
+References
+[1] Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Adnan Esmail, Michael Robert
+Equi, Chelsea Finn, Niccolo Fusai, Manuel Y. Galliker, Dibya Ghosh, Lachy Groom, Karol Hausman, Brian
+Ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Devin LeBlanc, Sergey Levine, Adrian Li-Bell, Mohith
+Mothukuri, Suraj Nair, Karl Pertsch, Allen Z. Ren, Lucy Xiaoyang Shi, Laura Smith, Jost Tobias Springenberg,
+Kyle Stachowicz, James Tanner, Quan Vuong, Homer Walke, Anna Walling, Haohuan Wang, Lili Yu, and Ury
+Zhilinsky. 𝜋0.5: a Vision-Language-Action Model with Open-World Generalization. In Proceedings of The 9th
+Conference on Robot Learning, pages 17–40. PMLR, 2025. 9
+[2] Tianxing Chen, Zanxin Chen, Baijun Chen, Zijian Cai, Yibin Liu, Zixuan Li, Qiwei Liang, Xianliang Lin, Yiheng
+Ge, Zhenyu Gu, Weiliang Deng, Yubin Guo, Tian Nian, Xuanbing Xie, Qiangyu Chen, Kailun Su, Tianling Xu,
+Guodong Liu, Mengkang Hu, Huan-ang Gao, Kaixuan Wang, Zhixuan Liang, Yusen Qin, Xiaokang Yang, Ping
+Luo, and Yao Mu. RoboTwin 2.0: A Scalable Data Generator and Benchmark with Strong Domain Randomization
+for Robust Bimanual Robotic Manipulation. In Proceedings of the 43rd International Conference on Machine
+Learning, pages 13673–13699. PMLR, 2026. 3
+[3] Weixing Chen, Zhuoqian Feng, Yang Liu, Yexin Zhang, Yifan Wen, Yinghong Liao, Weichao Qiu, Guanbin Li,
+and Liang Lin. PhyScene3D: Physically Consistent Interactive 3D Tabletop Scene Generation. In Proceedings of
+the 43rd International Conference on Machine Learning, pages 14170–14192. PMLR, 2026. 3
+[4] Matt Deitke, Eli VanderBilt, Alvaro Herrasti, Luca Weihs, Kiana Ehsani, Jordi Salvador, Winson Han, Eric
+Kolve, Aniruddha Kembhavi, and Roozbeh Mottaghi. ProcTHOR: Large-Scale Embodied AI Using Procedural
+Generation. In Advances in Neural Information Processing Systems, pages 5982–5994, 2022. 2, 3
+[5] Weixi Feng, Wanrong Zhu, Tsu-jui Fu, Varun Jampani, Arjun Akula, Xuehai He, Sugato Basu, Xin Eric Wang,
+and William Yang Wang. LayoutGPT: Compositional Visual Planning and Generation with Large Language
+Models. In Advances in Neural Information Processing Systems, pages 18225–18250, 2023. 3
+[6] Huy Ha, Pete Florence, and Shuran Song. Scaling Up and Distilling Down: Language-Guided Robot Skill
+Acquisition. In Proceedings of The 7th Conference on Robot Learning, pages 3766–3777. PMLR, 2023. 3
+[7] Pu Hua, Minghuan Liu, Annabella Macaluso, Yunfeng Lin, Weinan Zhang, Huazhe Xu, and Lirui Wang.
+GenSim2: Scaling Robot Data Generation with Multi-modal and Reasoning LLMs. In Proceedings of The 8th
+Conference on Robot Learning, pages 5030–5066. PMLR, 2025. 2, 3
+[8] Wenlong Huang, Chen Wang, Ruohan Zhang, Yunzhu Li, Jiajun Wu, and Li Fei-Fei. VoxPoser: Composable 3D
+Value Maps for Robotic Manipulation with Language Models. In Proceedings of The 7th Conference on Robot
+Learning, pages 540–562. PMLR, 2023. 3
+[9] Wenlong Huang, Chen Wang, Yunzhu Li, Ruohan Zhang, and Li Fei-Fei. ReKep: Spatio-Temporal Reasoning
+of Relational Keypoint Constraints for Robotic Manipulation. In Proceedings of The 8th Conference on Robot
+Learning, pages 4573–4602. PMLR, 2025. 3
+[10] Stephen James, Zicong Ma, David Rovick Arrojo, and Andrew J. Davison. RLBench: The Robot Learning
+Benchmark & Learning Environment. IEEE Robotics and Automation Letters, 5(2):3019–3026, 2020. 3
+[11] Haiyan Jiang, Deyu Zhang, Dongdong Weng, Weitao Song, and Henry Been-Lirn Duh. HOG-Layout: Hierarchical
+3D Scene Generation, Optimization and Editing via Vision-Language Models. In Proceedings of the IEEE/CVF
+Conference on Computer Vision and Pattern Recognition (CVPR), pages 31586–31596, 2026. 3
+[12] Chengshu Li, Ruohan Zhang, Josiah Wong, Cem Gokmen, Sanjana Srivastava, Roberto Martín-Martín, Chen
+Wang, Gabrael Levine, Wensi Ai, Benjamin Martinez, Hang Yin, Michael Lingelbach, Minjune Hwang, Ayano
+Hiranaka, Sujay Garlanka, Arman Aydin, Sharon Lee, Jiankai Sun, Mona Anvari, Manasi Sharma, Dhruva
+Bansal, Samuel Hunter, Kyu-Young Kim, Alan Lou, Caleb R Matthews, Ivan Villa-Renteria, Jerry Huayang Tang,
+Claire Tang, Fei Xia, Yunzhu Li, Silvio Savarese, Hyowon Gweon, C. Karen Liu, Jiajun Wu, and Li Fei-Fei.
+BEHAVIOR-1K: A Human-Centered, Embodied AI Benchmark with 1,000 Everyday Activities and Realistic
+Simulation. arXiv preprint arXiv:2403.09227, 2024. 3
+[13] Jacky Liang, Wenlong Huang, Fei Xia, Peng Xu, Karol Hausman, Brian Ichter, Pete Florence, and Andy Zeng.
+
+
+EmbodiedStudio
+12
+Code as Policies: Language Model Programs for Embodied Control. In Proceedings of the IEEE International
+Conference on Robotics and Automation (ICRA), pages 9493–9500, 2023. 3
+[14] Chenguo Lin and Yadong Mu. InstructScene: Instruction-Driven 3D Indoor Scene Synthesis with Semantic
+Graph Prior. In International Conference on Learning Representations, pages 25687–25718, 2024. 3
+[15] Bo Liu, Yifeng Zhu, Chongkai Gao, Yihao Feng, Qiang Liu, Yuke Zhu, and Peter Stone. LIBERO: Benchmarking
+Knowledge Transfer for Lifelong Robot Learning. In Advances in Neural Information Processing Systems, pages
+44776–44791, 2023. 3
+[16] Yecheng Jason Ma, William Liang, Guanzhi Wang, De-An Huang, Osbert Bastani, Dinesh Jayaraman, Yuke Zhu,
+Jim Fan, and Anima Anandkumar. Eureka: Human-Level Reward Design via Coding Large Language Models.
+In International Conference on Learning Representations, pages 26516–26560, 2024. 3
+[17] Ajay Mandlekar, Soroush Nasiriany, Bowen Wen, Iretiayo Akinola, Yashraj Narang, Linxi Fan, Yuke Zhu, and
+Dieter Fox. MimicGen: A Data Generation System for Scalable Robot Learning using Human Demonstrations.
+In Proceedings of The 7th Conference on Robot Learning, pages 1820–1864. PMLR, 2023. 2, 3
+[18] Haotian Mao, Yuhan Huang, Jiatao Lin, Yang Zhao, Hui Wang, Yiheng Zhang, Yuwang Wang, Chenliang Zhou,
+Yan Zhang, Fangcheng Zhong, and Xubo Yang. VoxScene: Anchor-Conditioned Voxel Diffusion for Indoor
+Scene Arrangement. arXiv preprint arXiv:2605.17102, 2026. 3
+[19] Soroush Nasiriany, Abhiram Maddukuri, Lance Zhang, Adeet Parikh, Aaron Lo, Abhishek Joshi, Ajay Mandlekar,
+and Yuke Zhu. RoboCasa: Large-Scale Simulation of Household Tasks for Generalist Robots. In Proceedings of
+Robotics: Science and Systems, 2024. 2, 3
+[20] Despoina Paschalidou, Amlan Kar, Maria Shugrina, Karsten Kreis, Andreas Geiger, and Sanja Fidler. ATISS:
+Autoregressive Transformers for Indoor Scene Synthesis. In Advances in Neural Information Processing Systems,
+pages 12013–12026, 2021. 3
+[21] Nicholas Pfaff, Thomas Cohn, Sergey Zakharov, Rick Cory, and Russ Tedrake. SceneSmith: Agentic Generation
+of Simulation-Ready Indoor Scenes. In Proceedings of the 43rd International Conference on Machine Learning,
+pages 98499–98567. PMLR, 2026. 2, 3, 6, 16
+[22] Yikai Qin, Yifei Deng, Mingjian Liang, Wenxuan Song, Zepeng Lin, Zhiyi Jiang, Jiajun Fu, Qiao Sun, Huashuo
+Lei, Xicheng Gong, Jiayi Chen, Han Zhao, Shuanghao Bai, Pengxiang Ding, Pengwei Wang, and Haoang Li.
+EmbodiedSmith: Scaling Embodied Data through Recursive Self-Improvement Flywheel in Simulation. arXiv
+preprint arXiv:2610.07969, 2026. 3
+[23] Alexander Raistrick, Lingjie Mei, Karhan Kayan, David Yan, Yiming Zuo, Beining Han, Hongyu Wen, Meenal
+Parakh, Stamatis Alexandropoulos, Lahav Lipson, Zeyu Ma, and Jia Deng. Infinigen Indoors: Photorealistic
+Indoor Scenes using Procedural Generation. In Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR), pages 21783–21794, 2024. 3
+[24] Nadun Ranawaka, Josiah Wong, Wei-Lin Pai, Wei-Teng Chu, Tianyuan Dai, Masoud Moghani, Hang Yin, Yunfan
+Jiang, Wesley Durbano, Brandon Huynh, Yu Fang, Danfei Xu, Ruohan Zhang, Li Fei-Fei, Linxi Fan, Bowen Wen,
+Ajay Mandlekar, and Yuke Zhu. SimFoundry: Modular and Automated Scene Generation for Policy Learning
+and Evaluation. arXiv preprint arXiv:2606.28276, 2026. 2, 3
+[25] Zeyu Shen, Haoxiang You, Yilang Liu, Zhicheng Zheng, Lihan Zha, Kashu Yamazaki, Mingtong Zhang, Suning
+Huang, Jiankai Sun, Qianzhong Chen, Lucy He, Kaiyuan Liu, Haoran Chang, Katerina Fragkiadaki, Dhruv
+Shah, Mac Schwager, Peter Henderson, Ian Abraham, and Canwen Xu. EmbodiedSWE: Coding Agents for Long
+Horizon Dexterous Robotics. arXiv preprint arXiv:2609.27308, 2026. 2, 3
+[26] Fan-Yun Sun, S. I. Harini, Angela Yi, Yihan Zhou, Alex Zook, Jonathan Tremblay, Logan Cross, Jiajun Wu, and
+Nick Haber. FactorSim: Generative Simulation via Factorized Representation. In Advances in Neural Information
+Processing Systems, pages 87438–87472, 2024. 3
+[27] Fan-Yun Sun, Weiyu Liu, Siyi Gu, Dylan Lim, Goutam Bhat, Federico Tombari, Manling Li, Nick Haber, and
+Jiajun Wu. LayoutVLM: Differentiable Optimization of 3D Layout via Vision-Language Models. In Proceedings
+of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), pages 29469–29478, 2025.
+
+
+EmbodiedStudio
+13
+3, 6, 16
+[28] Hou In Ivan Tam, Hou In Derek Pun, Austin T. Wang, Angel X. Chang, and Manolis Savva. SceneEval: Evaluating
+Semantic Coherence in Text-Conditioned 3D Indoor Scene Synthesis. In Proceedings of the IEEE/CVF Winter
+Conference on Applications of Computer Vision (WACV), pages 7355–7365, 2026. 3
+[29] Jiapeng Tang, Yinyu Nie, Lev Markhasin, Angela Dai, Justus Thies, and Matthias Nießner. DiffuScene: Denoising
+Diffusion Models for Generative Indoor Scene Synthesis. In Proceedings of the IEEE/CVF Conference on
+Computer Vision and Pattern Recognition (CVPR), pages 20507–20518, 2024. 3
+[30] Lirui Wang, Yiyang Ling, Zhecheng Yuan, Mohit Shridhar, Chen Bao, Yuzhe Qin, Bailin Wang, Huazhe Xu, and
+Xiaolong Wang. GenSim: Generating Robotic Simulation Tasks via Large Language Models. In International
+Conference on Learning Representations, pages 4890–4924, 2024. 3, 6
+[31] Xinjie Wang, Liu Liu, Taojun Ding, Andrew Choi, Chaodong Huang, Mengao Zhao, Ziang Li, Jackson Jiang,
+Chunlei Yu, Shengxiang Liu, Wei Xu, and Zhizhong Su. EmbodiedGen V2: An Agentic, Simulation-Ready 3D
+World Engine for Embodied AI. arXiv preprint arXiv:2607.07459, 2026. 2, 3, 6, 16
+[32] Yufei Wang, Zhou Xian, Feng Chen, Tsun-Hsuan Wang, Yian Wang, Katerina Fragkiadaki, Zackory Erickson,
+David Held, and Chuang Gan. RoboGen: Towards Unleashing Infinite Data for Automated Robot Learning
+via Generative Simulation. In Proceedings of the 41st International Conference on Machine Learning, pages
+51936–51983. PMLR, 2024. 3, 6
+[33] Hongchi Xia, Xuan Li, Zhaoshuo Li, Qianli Ma, Jiashu Xu, Ming-Yu Liu, Yin Cui, Tsung-Yi Lin, Wei-Chiu Ma,
+Shenlong Wang, Shuran Song, and Fangyin Wei. SAGE: Scalable Agentic 3D Scene Generation for Embodied
+AI. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), pages
+22358–22368, 2026. 2, 3, 6, 16
+[34] Zhengrong Xue, Shuying Deng, Zhenyang Chen, Yixuan Wang, Zhecheng Yuan, and Huazhe Xu. DemoGen:
+Synthetic Demonstration Generation for Data-Efficient Visuomotor Policy Learning. In Proceedings of Robotics:
+Science and Systems, 2025. 3
+[35] Xuning Yang, Rishit Dagli, Alex Zook, Hugo Hadfield, Ankit Goyal, Stan Birchfield, Fabio Ramos, and Jonathan
+Tremblay. RoboLab: A High-Fidelity Simulation Benchmark for Analysis of Task Generalist Policies. In
+Proceedings of Robotics: Science and Systems, 2026. 3, 6
+[36] Yandan Yang, Baoxiong Jia, Peiyuan Zhi, and Siyuan Huang. PhyScene: Physically Interactable 3D Scene
+Synthesis for Embodied AI. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern
+Recognition (CVPR), pages 16262–16272, 2024. 2, 3
+[37] Yue Yang, Fan-Yun Sun, Luca Weihs, Eli VanderBilt, Alvaro Herrasti, Winson Han, Jiajun Wu, Nick Haber,
+Ranjay Krishna, Lingjie Liu, Chris Callison-Burch, Mark Yatskar, Aniruddha Kembhavi, and Christopher Clark.
+Holodeck: Language Guided Generation of 3D Embodied AI Environments. In Proceedings of the IEEE/CVF
+Conference on Computer Vision and Pattern Recognition (CVPR), pages 16227–16237, 2024. 3, 6, 16
+[38] Yandan Yang, Baoxiong Jia, Shujie Zhang, and Siyuan Huang. SceneWeaver: All-in-One 3D Scene Synthesis
+with an Extensible and Self-Reflective Agent. In Advances in Neural Information Processing Systems (NeurIPS),
+2025. 2, 3
+[39] Meisheng Zhang, Shizhao Sun, Yang Zhao, Ziyuan Liu, Zhijun Gao, and Jiang Bian. Orchestrating Spatial
+Semantics via a Zone-Graph Paradigm for Intricate Indoor Scene Generation. arXiv preprint arXiv:2605.02537,
+2026. 3
+[40] Yang Zhao, Shizhao Sun, Meisheng Zhang, Yingdong Shi, Xubo Yang, and Jiang Bian. SceneReVis: A
+Self-Reflective Vision-Grounded Framework for 3D Indoor Scene Synthesis via Multi-Turn RL. In Proceedings
+of the 34th ACM International Conference on Multimedia, pages 15445–15453, 2026. 2, 3
+[41] Ata Çelen, Guo Han, Konrad Schindler, Luc Van Gool, Iro Armeni, Anton Obukhov, and Xi Wang. I-Design:
+Personalized LLM Interior Designer. In Computer Vision – ECCV 2024 Workshops, pages 217–234. Springer,
+2025. 3
+
+
+EmbodiedStudio
+14
+Supplementary Material
+A System and Tooling Details
+A.1 Unified Scene Tree, Single World Authority,
+and Dynamic Robot Contracts
+EmbodiedStudio represents tabletop workspaces, single rooms,
+and multi-room environments in a single hierarchical scene tree
+rather than separate scale-specific planners. The runtime en-
+forces cycle-free parent depth bounds and canonical orientation
+invariants while storing spatial ownership (owner), coordinate
+frames (frame), physical support/containment/joint relations,
+and task bindings (bindings) orthogonally: for example, a
+pen placed inside an articulated drawer belongs to the room’s
+workspace hierarchy and is physically supported by the drawer
+bottom without becoming its rigid kinematic child, and child
+indices are derived programmatically rather than handwritten.
+Single visual–physics world authority.
+Compiling
+(𝑆,𝑇, 𝑅) produces one canonical frozen USD stage bound
+with semantic entity identifiers.
+Both Isaac Sim / PhysX
+physics simulation and web preview export derive directly
+from this compiled USD stage, eliminating representation drift
+between visual inspection and physical execution. Functional
+enclosure nodes (role=’enclosure’ for walls, floors, and
+ceilings) enable camera-ray cutaway visualization without
+disabling physical collision geometry.
+Dynamic native I/O freezing and declarative robot
+setup.
+Rather than hardcoding a fixed robot embodiment
+or control frequency, environment compilation freezes ob-
+servation and action conventions directly from native USD
+actuator, joint, sensor, and physics-clock bindings. Robots at-
+tach declaratively via versioned robot profiles and independent
+setup closures without modifying the base scene revision or the
+simulation kernel, allowing all 16 integrated robot platforms
+in the teaser and the four multi-platform rollouts in Figure 4 of
+the main paper to share one loading, planning, and recording
+pipeline.
+A.2 Thin-Kernel Architecture, Multi-Frequency
+Freezing, and Agent Tools
+EmbodiedStudio enforces a strict boundary between a mini-
+mal task-agnostic runtime kernel and authored project sources.
+Rather than implementing a custom agent loop or task-specific
+motion/scoring heuristics, the host wraps the native Codex CLI
+solely for goal persistence, approval bridging, and session recov-
+ery, while interactive debugging and production execution share
+the same domain tools and execution kernel (exposing named
+clock transitions alongside task-agnostic numerical cuRobo
+motion planning and rigid-pose checks). Task semantics, scene
+logic (scene.py, tasks.py), expert behaviors (expert.py),
+task rubrics (rubrics.py), and format conversion scripts in
+delivery/ remain inside versioned project sources.
+Decoupled freeze layers and versioned runtimes.
+Arti-
+facts freeze along their natural rate of change: (1) environment
+revisions 𝑊𝑣lock geometry, task bindings, rubrics, and native
+I/O contracts (with multi-layout requests compiling parameter-
+ized seeds into explicit train/validation/test revisions);
+(2) robot setup and behavior closures (𝐵) freeze independently
+against any compatible 𝑊𝑣; and (3) downstream delivery/
+exports freeze separately without triggering scene rebuilds or
+trajectory re-collection. The consumption runtime is version-
+pinned to the runtime source tree and interpreter environment,
+ensuring older environment revisions replay and rescore under
+their original kernel.
+The native coding agent interacts with the workspace via
+standard file/shell operations and nine coarse-grained Model
+Context Protocol (MCP) tools:
+1. project_inspect: reads the full original request, require-
+ment version, capability flags, and subtree context.
+2. assets_lookup: queries curated simulation libraries with
+semantic, articulation, texture, and dimension filters.
+3. assets_prepare: freezes library assets, self-contained
+online GLBs, or agent-authored procedural Python assets
+into immutable asset reports.
+4. scene_build: compiles the locked (𝑆,𝑇, 𝑅) source clo-
+sure into an immutable revision 𝑊𝑣, outputting USD/GLB
+artifacts and build diagnostics.
+5. scene_observe: renders multi-view RGB observations
+(supporting node focus and recorded episode frames).
+6. task_check:
+verifies entity bindings, frozen rubric
+sources,
+and verification episodes against declared
+expectations.
+7. robot_run: executes closed-loop expert or policy rollouts
+in Isaac Sim / PhysX and logs step-wise records.
+8. job: reconciles, polls, or cancels long-running simulation
+jobs on the GPU runner.
+9. project_deliver: checks the independent reviewer’s
+approval and runs downstream consumers to emit an im-
+mutable delivery manifest.
+Asset sourcing follows a four-tier priority order: (1) preferred
+simulation libraries (ArtVIP for articulated objects, RoboDojo,
+RoboCasa365, NVIDIA SimReady), (2) broad local repos-
+itories (Objathor/Objaverse, YCB, ambientCG), (3) online
+retrieval of self-contained assets, and (4) agent-authored proce-
+dural asset programs.
+A.3 Role Separation, Sandbox Isolation, and
+Three-Product Delivery
+Role separation between authoring, physical measurement, and
+acceptance verification is enforced through isolated processes
+and read-only mounts:
+• Authoring vs. review separation: Before delivery, the au-
+thoring agent invokes an isolated read-only reviewer subagent
+
+
+EmbodiedStudio
+15
+that inspects the original request, multi-view renders, physi-
+cal/execution measurements, and source bindings without
+editing files; delivery requires the independent reviewer’s
+approval rather than author self-reports.
+• Execution and rubric isolation: Controllers and procedural
+asset scripts execute in isolated sandboxes mounting only
+declared read-only inputs, while task rubrics run in a separate
+read-only process receiving only measured physical state
+JSON with zero simulator control handles and deterministic
+offline recomputation.
+• Acceptance by independent consumption: Independent
+downstream consumers validate each requested product in
+fresh processes:
+– Construction experience: verifies public trace events,
+trajectory-supervision JSONL records, source diffs, and
+linked visual/diagnostic consequences.
+– Execution experience:
+verifies paired LeRobot v3
+and robomimic HDF5 datasets, step-wise observa-
+tion/action alignment, camera intrinsics/extrinsics, and
+rubric-verified demonstration eligibility.
+– Evaluation environment:
+reloads the frozen US-
+D/robot/rubric closure in an isolated process and verifies
+reset, single-step control, and deterministic rubric
+recomputation from recorded state logs.
+Capability comparison criteria (Main Paper Table 1).
+In Table 1 of the main paper, Tabletop, Single Room, and
+Multi Room denote supported spatial scales; Sim-Refined Scene
+indicates iterative scene revision verified by physical dynamics
+and contact stability in simulation; Task-Driven Scene indicates
+constructing the scene around explicit task semantics; Behavior
+Program Generation (𝐵) indicates authoring executable robot
+manipulation or policy programs for the task; Stateful Rubric
+(𝑅) denotes evaluation programs that retain and use execution
+history to verify ordered stages and persistent conditions (dis-
+tinguishing history-bearing stateful rubrics from instantaneous
+current-state boolean checks or reward shaping); Construction
+Exp. (H𝑥) denotes retaining multi-turn scene-authoring or edit-
+ing trajectories for learning (covering both reverse-engineered
+editing trajectories in SceneReVis and forward simulator-guided
+debugging histories in EmbodiedStudio); and Execution Exp.
+(D𝑥) denotes automated method-authored generation of robot
+rollout datasets for downstream policy learning (as opposed to
+downstream human teleoperation or external-policy validation
+alone).
+B Scene Evaluation Protocol and 50
+Requests
+B.1 Common Conversion and Evidence
+Collection
+All 50 requests (20 tabletop T01–T20, 20 single-room R01–R20,
+10 multi-room M01–M10) are listed in Table S3. The comparison
+covers five baselines, the full EmbodiedStudio system, and two
+ablations, yielding 400 evaluation positions. Request clauses
+and environment-side necessary conditions are fixed before
+scoring and shared across methods.
+Delivered artifacts undergo unified conversion into a common
+observation and evaluation representation, preserving origi-
+nal geometry, placements, materials, and native interaction
+definitions via one reusable native-format route per method.
+Auxiliary geometric and interaction evidence—asset descrip-
+tions and entity bindings, collision and motion definitions, joint
+limits and control scripts, support/contact measurements, sur-
+face intersections, container openings and interior clearances,
+and placement/access-path samples—is extracted read-only
+from the delivered artifacts without modifying any scene.
+B.2 Five Scene-Quality Metrics
+The first four metrics use a [0, 100] scale; VIS uses 1–5 ratings
+for delivered scenes. All are higher-is-better.
+Request matching (MATCH).
+MATCH measures sat-
+isfaction of the requested pre-task scene: objects and counts,
+attributes, functional zones, and initial spatial relations. Each
+frozen clause receives 1 for full satisfaction, 0.5 for observable
+partial satisfaction or an ambiguous semantic arrangement, and
+0 for an unmet or contradicted requirement (including missing
+objects). The score is the mean clause credit multiplied by 100.
+Environment-side task readiness (READY).
+READY
+measures the fraction of equally weighted binary necessary
+conditions that pass, covering usable workspace, supporting
+surfaces, container capacity and openings, access paths, and
+required native motion or articulation. Free-object motion
+checks enabled motion, collision participation, and compati-
+ble constraints; moving a door or drawer relative to its frame
+requires a target-bound joint or documented control mecha-
+nism. Conditions are evaluated over the initial state and legal
+state changes supported by the delivered source; a missing
+mechanism fails only its corresponding condition. READY as-
+sesses environment-side prerequisites at finite spatial resolution
+independently of any bundled robot or policy.
+Geometric validity (GEO).
+GEO is the percentage of
+semantic object/assembly groups with valid placement and
+support free of obvious unintended interpenetration, assessed
+over complete uncut geometry, measured surface contacts/in-
+tersections, and rendered views. Mesh/material subparts of
+one object are grouped together while independently movable
+objects remain separate. Legitimate support contact, wall-
+mounted or embedded fixtures, assembled parts, and objects
+inside hollow containers are distinguished from invalid cross-
+ings or unsupported placement.
+Physical stability (PHYS).
+PHYS measures the percent-
+age of tested free objects and freestanding furniture that remain
+within common displacement limits in a standardized gravity
+
+
+EmbodiedStudio
+16
+test. Building structure and fixed installations remain fixed, and
+non-task decorative rugs and base-backed thin floor finishes are
+excluded under shared rules. All parts of one physical object
+form one test body using source-derived collision proxies and
+mass properties (density 500 kg/m3, static/dynamic friction
+0.5, restitution 0, gravity 9.81 m/s2, with mass properties held
+independent of collision approximation).
+Simulation runs
+for 5 s at a 1 ms time step (5,000 steps). For object 𝑖with
+source bounding-box diagonal 𝑑𝑖in metres, the recorded peak
+translation from the initial pose must satisfy
+Δ𝑝𝑖≤max(0.01, min(0.02, 0.02𝑑𝑖)),
+(3)
+and peak rotation must not exceed 0.1 radians (including normal
+settling). An empty free-object set scores 0.
+Visual quality (VIS).
+VIS is a holistic 1–5 rating of geom-
+etry/material realism, style and scale consistency, scene detail,
+and layout coherence over the delivered area and operation
+close-ups: 1, severe visible defects; 2, substantial simplifica-
+tion or incoherence; 3, plausible appearance with noticeable
+limitations; 4, convincing appearance with minor flaws; and
+5, consistently high realism and coherence globally and lo-
+cally. Missing requested objects or rooms are accounted for in
+MATCH/READY rather than VIS, and missing source textures
+fall back to a shared neutral material.
+B.3 Common Observations, Scoring, and
+Aggregation
+Views and illumination.
+Evaluation uses a shared ren-
+derer at 1024×768 resolution, with a complete-scene overview,
+four views per task region, and two close-ups per task role.
+Camera placement and view budgets follow the same rules for
+each request across methods. Ceilings and camera-side occlud-
+ing walls are hidden for observation, while furniture/object
+occlusions are retained. Full geometry remains available to
+geometric and physical tests. Primary VIS views use common
+reference illumination and fixed exposure, with source lamps
+disabled and source textures and material emission retained.
+Original scene lighting is supplementary and does not enter
+the primary VIS mean.
+Scoring and retained evidence.
+Task/geometric judg-
+ments and visual ratings use anonymous scene evidence with
+a fixed gpt-6.1-sol evaluator configured at high reasoning
+effort. Each scene receives three task assessments and three
+visual ratings; MATCH, READY, and GEO are computed on
+their [0, 100] scales within each assessment and then averaged,
+while VIS averages the three integer ratings. PHYS is computed
+separately from simulated body motion. The evaluator sees
+task clauses, common views, and relevant source/measurement
+evidence without producer identity, and is instructed to assess
+existing artifacts without repairing them. This benchmark
+evaluator is separate from the internal generation reviewer.
+Section G.2 illustrates the evidence behind selected MATCH
+and READY conditions for five requests across all six methods,
+and Section B.5 validates evaluator consistency using an inde-
+pendent model family (Gemini 4 Neon (High)) on a stratified
+10-request subset.
+Task weighting and output failures.
+Each method’s re-
+ported score is the arithmetic mean over all 50 requests, weight-
+ing each request equally (20/20/10 across tabletop, single-
+room, and multi-room scales).
+Partially delivered scenes
+are scored as delivered.
+Confirmed native no-output fail-
+ures contribute 0 to all five metrics: across all 400 positions
+(8 methods × 50 requests), 10 no-output cases occur—8 in
+Holodeck (T03, T05, M04–M07, M09, M10; floor-plan parser
+failure) and 2 in LayoutVLM (T08, T16; layout solver exit with-
+out output). Delivered-only VIS means are 2.00 for Holodeck
+(𝑛= 42) and 2.44 for LayoutVLM (𝑛= 48). All other methods
+delivered 50/50 scenes.
+B.4 Baseline Configurations and Hardware
+All six scene-generation methods use gpt-6.1-sol with high
+reasoning effort:
+• Holodeck [37]: official native pipeline via headless adapter.
+• LayoutVLM [27]: published B.1 text frontend and native
+layout solver.
+• SAGE [33]: official native generator/critics with its released-
+client default limit of 15 tool calls.
+• EmbodiedGen V2 [31]: official room-cli pipeline with
+Blender extension environment.
+• SceneSmith [21]: official asset-retrieval configuration over
+its Objaverse and ArtVIP libraries.
+EmbodiedStudio runs on Isaac Sim 6.0.0.1 using a workstation
+with an NVIDIA GeForce RTX 4090 (24 GiB VRAM, driver
+580.178.04, Vulkan), Intel Xeon Gold 6326 CPU (32 physical
+/ 64 logical cores @ 2.90 GHz), and 256 GB RAM.
+B.5 Cross-Model Evaluator Validation
+To test whether using gpt-6.1-sol as both generator and
+benchmark evaluator introduces same-model preference bias,
+we conduct a double-blind cross-family evaluation using Gem-
+ini 4 Neon (High) on a stratified 10-request subset spanning all
+three scales in the benchmark’s exact 4:4:2 ratio: four tabletop
+tasks (T01, T15, T17, T19), four single-room tasks (R06, R10,
+R11, R14), and two multi-room tasks (M03, M08). To ensure
+clean apples-to-apples comparison without no-output zeros or
+asset-conversion artifacts, these ten tasks were selected from
+the pool of benchmark requests where all six primary methods
+(Holodeck, LayoutVLM, SAGE, EmbodiedGen V2, Scene-
+Smith, and EmbodiedStudio) delivered complete scenes with
+full five-metric measurements and clean format conversion
+(no missing textures or conversion errors), spanning diverse
+manipulation, room-organization, and multi-room task types
+(60 scene cases total).
+
+
+EmbodiedStudio
+17
+Blind protocol and isolation.
+Each of the 60 cases
+is randomly assigned an anonymous identifier (blind_01–
+blind_60) with all producer identifiers and host paths redacted.
+Matching Section B, visual quality (VIS) and task/geometric
+assessment (MATCH, READY, GEO) run in strictly separated,
+context-free read-only subagent sessions (120 independent
+Gemini 4 Neon (High) sessions: 60 VIS and 60 TASK) using
+the identical system prompt, scoring rubrics, JSON schemas,
+rendered views, and aggregation formulas as the primary
+evaluator. Each case receives one independent pass under
+Gemini 4 Neon (High) and is compared against the three-repeat
+gpt-6.1-sol means.
+Findings.
+Tables S1 and S2 confirm strong cross-family
+agreement without evidence of same-model inflation by
+gpt-6.1-sol:
+• High structural agreement and identical rankings on
+MATCH, READY, and GEO: Case-level Pearson cor-
+relations reach 0.9603 (MATCH), 0.9728 (READY), and
+0.9167 (GEO), while method-level correlations reach 0.9863
+(MATCH), 0.9997 (READY), and 0.9768 (GEO) with exact
+method-rank agreement (𝜌= 1.0000) across all three met-
+rics. On GEO, EmbodiedStudio matches gpt-6.1-sol
+identically (98.52 vs. 98.52), and its margins over the
+strongest baseline (SceneSmith) remain consistent under
+Gemini 4 Neon (High): +19.94 MATCH (100.00 vs. 80.06),
++26.45 READY (100.00 vs. 73.55), and +9.96 GEO (98.52
+vs. 88.56).
+• Stricter visual scoring widens EmbodiedStudio’s VIS
+margin: Gemini 4 Neon (High) penalizes floating props,
+wall-mesh corruption, and missing enclosures more severely
+than gpt-6.1-sol (mean bias −0.61), lowering baseline
+VIS means by 0.47–1.00 points while rating EmbodiedStudio
+higher (3.20 vs. 3.00). EmbodiedStudio’s VIS lead over
+SceneSmith expands from +0.17 under gpt-6.1-sol to
++0.90 (3.20 vs. 2.30), leading across all three scales (tabletop
+3.50 vs. 2.75, single-room 3.25 vs. 2.00, multi-room 2.50
+vs. 2.00).
+C Shared-Scene Rubric Study Details
+The 20 tabletop tasks (T01–T20) decompose into 65
+necessary requirements.
+Each of the 80 scoring artifacts
+(4 methods × 20 tasks) receives three independent reviews
+using gpt-6.1-sol under a fixed model configuration (240
+sessions, 780 clause judgments). For RoboGen, reversible
+joint conventions are mapped to the shared scene without
+altering native scoring logic, and nine RoboGen artifacts
+containing syntax errors are evaluated on their readable
+source semantics rather than being assigned zero. Table S4
+reports means and 95% bootstrap confidence intervals
+(10,000 task-level resamples) alongside paired differences
+against EmbodiedStudio. Consistent with the gap between
+requirement coverage and faithful implementation, RoboGen,
+RoboLab, and EmbodiedStudio all achieve high coverage
+(93.67%–96.25%), whereas correct expression separates them
+sharply (+29.74 to +54.38 points).
+Actual-state execution validation.
+Complementing
+source review, we construct two successful instances and
+four targeted unsuccessful instances for each of the 20 tasks,
+yielding 120 simulator-state sequences or controlled fragments
+(40 positive, 80 negative) and 480 method-level scoring
+attempts. The same physical records are supplied to each
+method’s delivered scoring programs, with separate private
+scoring states initialized from reset.
+Ground-truth labels
+follow the original task instructions, physical contacts, and
+geometry measurements.
+Acc., BA, FPR and FNR in the main-paper table are conditional
+on valid binary outputs (Acc. = (𝑇𝑃+ 𝑇𝑁)/𝑁valid, FPR =
+𝐹𝑃/(𝐹𝑃+ 𝑇𝑁), FNR = 𝐹𝑁/(𝐹𝑁+ 𝑇𝑃), and BA = 1 −
+(FPR + FNR)/2), whose subsets differ across methods. For
+source review, readable source semantics are assessed even
+when a generated program contains syntax errors; runtime
+validity is measured separately in execution replay. Table S5
+gives their explicit denominators. Correct predictions divided
+by all 120 planned tests are 64.17%, 36.67%, 80.00% and
+87.50% for GenSim, RoboGen, RoboLab and EmbodiedStudio,
+respectively; an abstention or source error contributes no
+correct prediction but is not counted as a task false negative or
+true negative. RoboGen has nine syntax-invalid task artifacts
+(54 case attempts), and GenSim has generated API/parameter
+errors on three tasks (18 attempts). RoboGen’s 66 valid outputs
+are all negative: with twice as many negatives as positives, this
+gives 66.67% Acc. despite 100% FNR and only 50.00% BA.
+For EmbodiedStudio, the single abstention occurs on a T06
+negative instance where the mug handle is threaded onto the
+hook while still being held (releaseVerified=False, hook
+support ratio ≈0.22 vs. required 0.75–1.25); rather than guess-
+ing on an unverified release state, the rubric conservatively
+returns uncertain (not a runtime error). All 14 false nega-
+tives concentrate in 8 tasks and stem from three localized
+authoring patterns rather than structural defects of the stateful
+evaluation runtime: (i) overly tight continuous post-release
+velocity/settling thresholds (7/14 cases across T06, T09, T18,
+and T20, where spatial and contact conditions pass but strict
+angular-velocity caps of 0.10–0.15 rad/s over 0.4–0.8 s reject
+valid executions with slight residual swinging or settling micro-
+motion); (ii) narrow direct-contact predicates in multi-item
+tool tasks (4/14 cases in T13 tongs transfer and T14 dustpan
+sweeping, where the authored code requires direct tool con-
+tact with every individual piece rather than force transmitted
+through adjacent pieces); and (iii) conservative region/height
+bounds or an omitted release-free branch (3/14 cases in T01 and
+T03). This conservative authoring bias is directly coupled with
+EmbodiedStudio’s 0.00% FPR across all 79 valid negatives;
+because rubrics live in editable versioned sources decoupled
+from the frozen scene, calibrating settling tolerances or general-
+izing contact-chain predicates requires only a localized source
+update without rebuilding the environment.
+
+
+EmbodiedStudio
+18
+Table S1. Cross-model evaluator agreement between blind Gemini 4 Neon (High) and gpt-6.1-sol (3-repeat) across 60
+cases (10 tasks × 6 methods).
+Metric
+Cases 𝑛
+Case 𝑟
+Case 𝜌
+Case MAE
+Bias (Gem−GPT)
+Method 𝑟
+Method 𝜌
+MATCH
+60
+0.9603
+0.9608
+6.27
+−2.83
+0.9863
+1.0000
+READY
+60
+0.9728
+0.9642
+4.44
++2.26
+0.9997
+1.0000
+GEO
+60
+0.9167
+0.9010
+3.47
+−2.12
+0.9768
+1.0000
+VIS
+60
+0.6535
+0.6856
+0.73
+−0.61
+0.8943
+0.8286
+Table S2. Per-method comparison on the 10-request stratified subset (60 cases): blind Gemini 4 Neon (High) vs. gpt-6.1-sol
+(3-repeat). Each cell reports Gemini / GPT means across the 10 tasks.
+Method
+MATCH (Gem / GPT)
+READY (Gem / GPT)
+GEO (Gem / GPT)
+VIS (Gem / GPT)
+Holodeck
+32.01 / 38.67
+27.08 / 24.83
+94.25 / 91.72
+1.10 / 2.10
+LayoutVLM
+44.70 / 55.35
+25.41 / 23.24
+57.95 / 69.49
+1.50 / 2.37
+SAGE
+58.52 / 62.44
+44.73 / 43.20
+79.85 / 82.69
+1.60 / 2.60
+EmbodiedGen V2
+28.09 / 28.14
+12.60 / 8.53
+76.87 / 77.12
+1.80 / 2.27
+SceneSmith
+80.06 / 77.38
+73.55 / 70.86
+88.56 / 89.14
+2.30 / 2.83
+EmbodiedStudio
+100.00 / 98.33
+100.00 / 99.17
+98.52 / 98.52
+3.20 / 3.00
+Table S3. Complete 50-request benchmark suite covering 20 tabletop (T01–T20), 20 single-room (R01–R20), and 10 multi-room
+(M01–M10) tasks.
+ID
+Scale
+Task Summary
+ID
+Scale
+Task Summary
+T01
+tabletop
+Place the target apple in a bowl
+R06
+single-room
+Place a plate inside a microwave
+T02
+tabletop
+Sort apples and oranges
+R07
+single-room
+Put a pot on the stove and cover it
+T03
+tabletop
+Set a place for one person
+R08
+single-room
+Put away toys in a living room
+T04
+tabletop
+Stack three bowls
+R09
+single-room
+Restore a living-room reading area
+T05
+tabletop
+Order blocks by size
+R10
+single-room
+Clear a living-room passage
+T06
+tabletop
+Hang a mug on a rack
+R11
+single-room
+Move a potted plant to a window-side cabinet
+T07
+tabletop
+Store stationery in a drawer
+R12
+single-room
+Put slippers in a shoe cabinet
+T08
+tabletop
+Retrieve a cup from a small cabinet
+R13
+single-room
+Hang empty clothes hangers
+T09
+tabletop
+Put the lid on a food container
+R14
+single-room
+Organize bedside items
+T10
+tabletop
+Stand a bottle upright
+R15
+single-room
+Sort books onto shelves
+T11
+tabletop
+Transfer selected objects from a tray
+R16
+single-room
+Prepare a study workstation
+T12
+tabletop
+Pour large wooden balls into a bowl
+R17
+single-room
+Restock bathroom supplies
+T13
+tabletop
+Transfer objects using kitchen tongs
+R18
+single-room
+Remove bathroom counter litter
+T14
+tabletop
+Sweep tabletop debris into a dustpan
+R19
+single-room
+Store laundry-room supplies
+T15
+tabletop
+Build a two-level block structure
+R20
+single-room
+Pack tools in a storage room
+T16
+tabletop
+Pack and close a rigid storage box
+M01
+multi-room
+Set a dining table for two
+T17
+tabletop
+Put pens in a pen holder
+M02
+multi-room
+Clear the dining table
+T18
+tabletop
+Place a phone in its stand
+M03
+multi-room
+Deliver a snack tray to the living room
+T19
+tabletop
+Press and release a physical button
+M04
+multi-room
+Put away groceries from the entrance
+T20
+tabletop
+Move a loaded tray across a tabletop
+M05
+multi-room
+Collect recyclables from two rooms
+R01
+single-room
+Put away groceries in a kitchen
+M06
+multi-room
+Restock the bathroom from storage
+R02
+single-room
+Put dishes away in a kitchen
+M07
+multi-room
+Return books from two rooms to the study
+R03
+single-room
+Load a dishwasher
+M08
+multi-room
+Fetch tools, sweep, and return them
+R04
+single-room
+Gather baking utensils
+M09
+multi-room
+Pack items for leaving home
+R05
+single-room
+Store condiment bottles on an open shelf
+M10
+multi-room
+Tidy three rooms before bedtime
+Table S4. Shared-scene rubric semantics with 95% bootstrap CIs (10,000 task-level resamples) and paired differences against
+EmbodiedStudio.
+Method
+Cov. (%)
+95% CI
+Cov. diff. [95% CI]
+Corr. expr. (%)
+95% CI
+Expr. diff. [95% CI]
+GenSim
+71.97
+[60.31, 82.95]
++24.28 [14.00, 35.11]
+38.01
+[28.44, 47.53]
++54.38 [44.87, 64.00]
+RoboGen
+93.67
+[89.25, 97.75]
++2.58 [−4.67, 8.50]
+62.65
+[56.51, 69.46]
++29.74 [18.65, 38.60]
+RoboLab
+94.25
+[87.25, 100.00]
++2.00 [−5.50, 10.00]
+56.85
+[49.25, 64.74]
++35.54 [24.35, 45.31]
+EmbodiedStudio
+96.25
+[88.75, 100.00]
+—
+92.39
+[83.64, 98.61]
+—
+
+
+EmbodiedStudio
+19
+Table S5. Execution denominators and raw outcomes. A/E
+denotes abstentions/source errors. Errors and abstentions are
+not replaced with negative task predictions.
+Method
+Valid / 120
+TP/TN/FP/FN
+A/E
+GenSim
+102
+23/54/14/11
+0/18
+RoboGen
+66
+0/44/0/22
+0/54
+RoboLab
+120
+21/75/5/19
+0/0
+EmbodiedStudio
+119
+26/79/0/14
+1/0
+To test rubric scoring on tasks requiring fine tool–object contact
+(such as T13 tongs transfer and T14 dustpan sweeping), the
+controlled rubric-test fragments step the original scene geom-
+etry, masses, friction, and joint limits in physics simulation
+(480 Hz integration, 20 Hz state sampling) through the required
+pre-contact, transfer, and settled post-release stages without
+supplying private rubric state.
+Each method retains its generated predicates, with read-only
+adapters binding entity identities, coordinates, and physical
+measurements without modifying missing conditions. Robo-
+Lab uses its subtask-state-machine completion signal, and
+RoboGen’s scoring calls are evaluated on recorded postcondi-
+tions.
+Counterfactual layout robustness.
+For each task, we
+derive two task-preserving tabletop layouts and reuse one posi-
+tive and one negative record, yielding 80 counterfactual inputs
+(40 positive, 40 negative) and 320 scoring attempts. Selected
+task objects and assemblies are relocated on unchanged sup-
+port furniture; task-relevant relative geometry, event histories,
+clocks, and contact identities are preserved, with associated
+contact points translated consistently. Independent geometry
+and requirement checks verify label preservation. Scoring
+source remains unchanged, including embedded coordinate
+constants. Where the existing representation exposes exter-
+nal task parameters, their layout values are regenerated with
+the same gpt-6.1-sol (high) setup using only the original
+task, geometry, source, and new placements, without labels or
+predictions, while predicates, tolerances, durations, and stage
+order remain fixed. Accordingly, methods exposing external
+task bindings can adapt target locations to the new layout while
+keeping scoring code intact, whereas programs with hardcoded
+world coordinates cannot.
+For task 𝑖, let 𝐶+
+𝑖and 𝐶−
+𝑖count correct positive and negative
+outputs among the two probes of each class. Layout balanced
+correct-output rate is LBC = 100
+20
+Í20
+𝑖=1
+1
+2 (𝐶+
+𝑖/2+𝐶−
+𝑖/2). Valid
+outputs are 68/80, 44/80, 80/80, and 80/80 for GenSim, Robo-
+Gen, RoboLab, and EmbodiedStudio; the remaining 12 and 36
+attempts retain original source errors. Table S5 concerns the
+separate 120-record physical-state study; the LBC column uses
+the 80 counterfactual probes.
+D Construction-Trajectory Learning Details
+To evaluate whether forward construction histories H𝑥su-
+pervise scene authoring without future-information leakage,
+each training sample exposes only the prior request, current
+programs, and pre-action diagnostic context with assistant-only
+loss masks. We fine-tune Qwen/Qwen3.8-27B in BF16 preci-
+sion using LoRA (rank 𝑟= 16, 𝛼= 32), a peak learning rate of
+5×10−5 (6 warmup steps, 0.1 cosine end ratio), a 32,768-token
+context window, per-GPU micro-batch size 1 with gradient
+accumulation 2 (global batch size 4 across two GPUs), and 112
+optimizer updates on placement supervision extracted from
+EmbodiedStudio construction records. Training runs on two
+NVIDIA A100 80 GB GPUs with DDP. At inference, both the
+base and fine-tuned checkpoints receive the same request, fixed
+room structure, and asset catalog; the main paper compares
+four scenes (T04, M09, R09, R12), and Figure S1 shows two
+additional comparisons (M10 and R16).
+D.1 Quantitative Local Object Placement
+To further validate a distinct quantitative facet of our forward
+construction experience data H𝑥beyond the qualitative full-
+scene layout study above, we train a separate focused LoRA
+probe on Qwen/Qwen3.8-27B using 44 recorded object trans-
+lations from 12 training projects and compare it against the
+base checkpoint on placing an object onto a crowded work
+surface. Each prompt specifies the object’s dimensions, the
+support bounds, nearby obstacle bounds, and a requested half
+of the surface (177–487 tokens per input). The model predicts
+the world coordinates of the object’s bottom center at a fixed
+orientation using greedy decoding.
+Evaluation protocol and results.
+Each predicted pose
+is applied in a separate USD overlay and evaluated on the
+reopened scene across 21 held-out placements spanning eight
+projects from two task families (each verified feasible by
+deterministic grid search). A placement succeeds only when
+all three geometric conditions hold: (1) five-point footprint
+support (vertical gap −2 to +5 mm), (2) full containment
+inside the requested half, and (3) at least 30 mm horizontal
+clearance from table edges and height-overlapping obstacles.
+As shown in Table S6, fine-tuning raises overall pass rate from
+3/21 to 14/21 (+52.4 percentage points), driven primarily
+by improved surface support (4/21 →18/21) and obstacle
+clearance (7/21 →14/21).
+In a post-hoc height-aligned
+control that sets both models’ predicted heights to the tabletop
+surface, horizontal placements still improve from 7/21 to
+14/21. Figure S2 illustrates two held-out examples.
+Training details.
+The local placement adapter starts from
+the base checkpoint and uses rank-8 LoRA for 44 updates
+on one NVIDIA A100 GPU (117 s wall-clock time, 57.7 GiB
+peak reserved memory). This controlled probe isolates spatial
+placement supervision from recorded construction states.
+
+
+EmbodiedStudio
+20
+(a) Multi-room tidying (M10)
+(b) Study workstation (R16)
+Before
+After
+Before
+After
+Figure S1. Additional layout comparisons before and after fine-tuning on construction trajectories. Matched renders using
+the base 27B checkpoint (left) and the fine-tuned checkpoint (right).
+A   Bowl on the left half of a table
+Base
+FAIL
+Center gap   30.0 mm
+Edge margin   4.9 mm
+Fine-tuned
+PASS
+Center gap   0.2 mm
+Edge margin   340.5 mm
+B   Book on the left half of a coffee table
+Base
+FAIL
+Center gap   0.0 mm
+Edge margin   -49.0 mm
+Fine-tuned
+PASS
+Center gap   4.0 mm
+Edge margin   37.6 mm
+Moved object
+Requested half
+Blocking footprint
+30 mm edge setback
+Figure S2. Two held-out examples of improved local object placement. Each pair shows a plan view of the support bounds and
+a side elevation centered horizontally on the target, with blue silhouettes projecting the visible target mesh from the reopened
+USD scene at matched scale. A: Tuning lowers the bowl onto the tabletop (center gap 30.0 mm →0.2 mm) and clears the 30 mm
+edge setback. B: The base prediction overhangs the table by 49.0 mm; after tuning, the book sits 37.6 mm inside the nearest edge
+and passes all five support checks.
+Table S6. Quantitative local object placement on 21 held-
+out probes. Base vs. fine-tuned Qwen3.8-27B across support,
+requested half, clearance, and combined pass rates.
+Model
+Support
+Requested half
+Clearance
+All three
+Base Qwen 27B
+4/21
+21/21
+7/21
+3/21
+Fine-tuned (ours)
+18/21
+20/21
+14/21
+14/21
+E 𝜋0.5 Policy Adaptation Details
+Starting from the official OpenPI pi05_base checkpoint (com-
+mit 215abfb2), we fine-tune two task-specific LoRA policies
+on 30 verified simulated demonstrations each:
+• Apple (T01): moving a designated apple into an empty bowl
+while leaving other objects undisturbed; evaluated with a
+staged rubric authored by our method (partial credit once the
+apple is lifted, full credit only after stable in-bowl support
+and verified release), scaled to [0, 100].
+• Blocks (T15): building a stable two-level block structure;
+evaluated with a partial-credit rubric authored by our method
+tracking block placement and post-release stability, scaled to
+[0, 100].
+Demonstrations are collected across 30 training layout seeds
+(1001–1030) and evaluated on held-out layout seed 9001
+under five matched inference-noise seeds per checkpoint, with
+rollout horizons of 50 s (Apple) and 90 s (Blocks).
+Both
+tasks share a unified 9-DoF joint-position observation state
+(panda_joint1..7 in rad, panda_finger_joint1..2 in
+m), an 8-DoF absolute position target (panda_joint1..7,
+panda_finger_joint1), external and wrist RGB cameras at
+
+
+EmbodiedStudio
+21
+Before fine-tuning
+0.00 s
+50.05 s
+90.00 s
+After fine-tuning
+0.00 s
+50.05 s
+72.55 s
+Figure S3. Blocks task (T15) before and after 𝜋0.5 LoRA
+fine-tuning on held-out layout seed 9001.
+20 Hz, 20 Hz control frequency, 120 Hz physics stepping, and
+50-step action chunks (2.5 s). LoRA adaptation runs on a single
+NVIDIA A100 80 GB GPU using batch size 16 for 20,000
+updates with training-split-only normalization.
+Figure S3
+compares the base and fine-tuned checkpoints on the Blocks
+task.
+F Robot Interaction Records, Keyframes,
+and Models
+The main-paper robot keyframes (Figure 4) select four suc-
+cessful recorded episodes: Franka Panda stores a pen in a
+drawer (T07; 2,991 control cycles, 149.55 s), Aloha-AgileX
+packs and closes a box (T16; 558 cycles, 18.60 s), Galaxea R1
+Pro removes bathroom litter (R18; 268 cycles, 26.80 s), and
+an onboarded Husky A200 + Kinova Gen3 delivers a bowl
+followed by a spoon (4,393 cycles, 87.86 s). All four episodes
+satisfy their frozen task rubrics with a reward of 1.0, and the
+drawer record retains its earlier failed lip-grasp attempts prior
+to completion. A separate Franka blocks episode (T15; 798
+cycles, 39.90 s, 1.0 s verified stability) is also included in the
+execution records. Table S8 lists the 16 locally pre-integrated
+robot models displayed in Figure 1 with their provenance.
+Beyond this pre-integrated local library, the system onboards
+external robot models on demand via declarative robot profiles
+during task generation—such as Husky A200 + Kinova Gen3
+(main paper Figure 4), I2RT YAM (Section F.1), and TIAGo++
+(Section F.2).
+F.1 Tabletop Trajectory Collection
+We collected rubric-verified demonstrations for 20 of the 20
+tabletop tasks (100.0%). Figure S4 shows one representative
+keyframe per collected task, including multi-robot coordination
+where helpful (e.g., two Fetch robots collaborating in T08 so one
+holds the cabinet door open while the other retrieves the cup).
+Across all 20 collected tasks (302 physical rollout attempts),
+Table S7. Tabletop collection coverage and iteration effort.
+Effort is measured through the first rubric-verified completed
+demonstration in each recorded collection run. A rollout counts
+after committing a physical control cycle. A revision counts
+when the frozen controller or helper digest changes between
+consecutive rollout attempts.
+Metric
+Mean
+Median
+Tested behavior revisions per task
+13.45
+11
+Physical rollout attempts per task
+15.1
+13
+Coverage: 20/20 (100.0%). Effort: 20 tasks, 302 rollout attempts.
+Table S8. 16 integrated robot models across single-arm,
+dual-arm, mobile-manipulator, and humanoid categories.
+Robot Model
+Category
+Provenance / Benchmark
+Franka Panda
+Single-arm
+Isaac Sim / LIBERO / RoboTwin
+UR5e
+Single-arm
+UR SDK / OmniGibson
+UR10e
+Single-arm
+UR SDK
+UR5 + WSG
+Single-arm
+RoboTwin
+Unitree Z1
+Single-arm
+Unitree ROS
+Piper
+Single-arm
+RoboTwin
+ARX-X5
+Single/Dual-arm RoboTwin / RoboDojo
+Aloha-AgileX
+Dual-arm
+RoboTwin
+AGIBOT Genie G1
+Dual-arm upper
+GenieSim
+AGIBOT Genie G2
+Dual-arm upper
+GenieSim
+Fetch
+Mobile manip.
+OmniGibson / BEHAVIOR
+Dual-arm TIAGo
+Mobile manip.
+OmniGibson / BEHAVIOR
+Galaxea R1Pro
+Mobile dual-arm OmniGibson / BEHAVIOR
+Unitree G1 (23/29-DoF) Humanoid
+Unitree ROS
+Unitree H1
+Humanoid
+Unitree ROS
+Unitree H1-2
+Humanoid
+Unitree ROS
+the agent averages 13.45 tested behavior revisions (median
+11) and 15.1 physical rollout attempts (median 13) to reach
+the first rubric-verified completed demonstration (Table S7).
+Figure S5 further compares four successful executions across
+distinct robot embodiments on the T01 apple-placement scene.
+F.2 Additional Non-Overlapping Rollouts
+To complement the four executions in Figure 4 of the main
+paper and the tabletop suite in Figure S4 without repeating
+main-paper episodes, Figure S6 presents three additional room-
+scale and multi-room robot rollouts: one completed single-
+room episode (Fetch clearing a living-room passage on R10)
+and two incomplete episodes that illustrate partial progress
+and preserved failure logs (AGIBOT Genie G2 on R01 and
+an onboarded TIAGo++ model on M05). All keyframes are
+path-traced directly from logged simulation states using fixed
+interior cameras and consistent lighting, with reported scores
+taken from each episode’s frozen rubric.
+G Extended Scene Comparisons and
+Close-Up Renders
+To complement the main-paper comparisons (T11, R02, M02),
+Figure S7 compares all six scene-generation methods across
+three additional requests spanning tabletop (T01: place the
+
+
+EmbodiedStudio
+22
+T01 Place apple
+T02 Sort fruit
+T03 Set the table
+T04 Stack bowls
+T05 Order blocks
+T06 Hang mug
+T07 Store stationery
+T08 Retrieve cup
+T09 Close container
+T10 Stand bottle
+T11 Transfer from tray
+T12 Pour wooden balls
+T13 Use tongs
+T14 Sweep debris
+T15 Build block structure
+T16 Pack storage box
+T17 Organize pens
+T18 Place phone
+T19 Press button
+T20 Move loaded tray
+Figure S4. Successful robot data collection across the tabletop suite. Each 4:3 panel renders a logged state from its
+demonstration at 2560 × 1920 (1024 path-tracing samples per pixel, 12 diffuse bounces, up to 16 specular/transmission bounces),
+covering 20 of 20 tasks (100.0%).
+
+
+EmbodiedStudio
+23
+Franka Panda Single arm
+0.05 s
+16.60 s
+25.95 s
+30.40 s
+Fetch Wheeled mobile manipulator
+0.05 s
+13.45 s
+20.90 s
+21.90 s
+ARX-X5 Dual arm
+0.05 s
+10.75 s
+18.45 s
+19.05 s
+I2RT YAM Dual arm (onboarded profile)
+0.05 s
+10.65 s
+16.75 s
+17.35 s
+Figure S5. Cross-embodiment apple placement on the shared T01 tabletop scene. The four columns show recorded states
+from the start, lift, bowl placement, and final release across four distinct robot embodiments (including the onboarded I2RT
+YAM profile). Each completed episode satisfies the frozen T01 rubric for physical bowl support, stability, finger clearance, and
+preservation of the other objects. All illustrated states use the same viewpoint and 2560 × 1920 path tracing at 1024 samples per
+pixel.
+
+
+EmbodiedStudio
+24
+target apple in a bowl), single-room (R14: organize bedside
+items), and multi-room (M01: set a dining table for two) scales.
+For each method and task, two identical interior views compare
+common reference illumination with source-native illumination.
+Figure S8 presents high-quality path-traced interior close views
+of six functional areas: two kitchens (including the furnished
+Unitree G1 example), a bathroom, a laundry room, a utility
+room, and a living room. These complement the complete-
+layout galleries without repeating isolated asset enlargements.
+G.1 Twelve Additional Frozen Environments
+Figures S9 and S10 present twelve additional pre-task environ-
+ments spanning four tabletop workspaces, four single-room
+interiors, and four multi-room layouts, using close framing for
+tabletops and architectural cutaways to expose room interiors
+and inter-room connections.
+G.2 Diagnostic Views of MATCH and READY
+Figures S11–S15 illustrate five representative tasks across
+tabletop (T04, T15), single-room (R20, R15), and multi-room
+(M08) scales where all six methods delivered complete scenes,
+highlighting distinct visible failure modes in MATCH and
+READY (including a subtle shelf-label support deduction on
+EmbodiedStudio in R15).
+In each panel, the M and R insets localize task objects and
+operational regions (with a wider view when a requested
+object is absent), accompanied by summaries of the underlying
+clauses and measurements. Displayed MATCH and READY
+scores reflect the full three-repeat benchmark evaluations over
+complete scene geometry.
+H Generation Latency Records
+All 50 EmbodiedStudio requests and all five baselines used
+gpt-6.1-sol (high reasoning effort) under each method’s na-
+tive stopping rules (e.g., SAGE’s 15-call client default) without
+a fixed token or monetary cap. Table S9 compares overall wall-
+clock generation latency across all six methods from recorded
+runtime logs. Because multi-turn agentic pipelines (SAGE,
+SceneSmith, and EmbodiedStudio) executed concurrently on
+the shared GPU workstation, their wall-clock spans reflect
+end-to-end elapsed time from task launch to completion under
+concurrent job scheduling, encompassing active reasoning,
+asset preparation, simulation building, rendering, and review.
+Across the 50 requests, EmbodiedStudio averages 3.5 revisions
+/ 8.9 scene nodes on Tabletop, 5.0 revisions / 73.2 nodes on
+Single-room, and 5.0 revisions / 88.8 nodes on Multi-room.
+I Prompt and Skill Excerpts
+Task-Request Template.
+Each of the 50 requests follows
+a standardized three-part specification specifying the initial
+pre-task state, scale scope, and required interactions (excerpted
+from T11):
+Table S9.
+Cross-method generation latency across the
+50-request benchmark (minutes; mean / median).
+Note:
+Holodeck reports the 42 completed scenes (all 50 runs including
+8 early-exit parser failures: 8.3 / 7.9 min); LayoutVLM reports
+logged layout-solver duration; SAGE reports the 49 tasks with
+completed run logs on their final attempt; EmbodiedGen V2,
+SceneSmith, and EmbodiedStudio report end-to-end wall-clock
+duration across all 50 tasks.
+Method
+All Tasks (mean / median)
+Holodeck (𝑛= 42 completed)
+9.6 / 8.5 min
+LayoutVLM (native solver)
+3.2 / 3.2 min
+EmbodiedGen V2
+25.5 / 17.3 min
+SAGE (𝑛= 49 logged runs)
+187.3 / 153.4 min
+SceneSmith
+310.0 / 160.7 min
+EmbodiedStudio (Ours)
+197.5 / 149.5 min
+Generate a realistic, simulation-ready scene in the
+initial state BEFORE the task below begins.
+Create the
+environment, not a depiction of the completed task.
+Include the objects and functional interactions needed
+for the task, with plausible scale, materials, collision
+geometry, and support.
+Objects that must be picked up
+or moved must be separate movable objects.
+Required
+openings and moving parts must be usable rather than
+fixed decorative geometry.
+Scope:
+One tabletop workspace.
+All task objects and
+destinations belong to this workspace; travel between
+room locations is not required.
+Task:
+Move the three designated objects from the tray
+into the storage box, leaving the non-target objects on
+the tray.
+Authoring Skill Summary.
+The authoring skill instructs
+the agent to: (1) declare overall scope, functional roles, and the
+unified ownership tree before expanding subtrees; (2) follow
+the four-tier asset sourcing order and verify physical scale
+and articulation; (3) write coupled scene.py, tasks.py,
+rubrics.py, and (when requested) expert.py programs
+using real simulator feedback without deleting or weakening
+original requirements; and (4) invoke the independent reviewer
+on the frozen revision prior to delivery.
+
+
+EmbodiedStudio
+25
+Fetch: clear a living-room passage (R10); success, score 1.0
+𝑡= 0.00 s
+𝑡= 25.00 s
+𝑡= 50.00 s
+𝑡= 72.30 s
+AGIBOT Genie G2: kitchen grocery storage (R01); incomplete, score 0.0
+𝑡= 0.00 s
+𝑡= 15.00 s
+𝑡= 35.00 s
+𝑡= 68.80 s
+TIAGo++ (onboarded profile): cross-room recycling (M05); incomplete, score 0.5
+𝑡= 0.00 s
+𝑡= 25.00 s
+𝑡= 60.00 s
+𝑡= 119.65 s
+Figure S6. Additional non-overlapping room-scale and multi-room robot rollouts. Top: Fetch relocates the obstructing
+chair to clear the living-room passage (R10, score 1.0). Middle: AGIBOT Genie G2 grasps and carries a bottle away from the
+kitchen island, but the storage and door-opening conditions remain unsatisfied (R01, score 0.0). Bottom: An onboarded TIAGo++
+deposits four of eight target recyclables across rooms before terminating (M05, score 0.5). All keyframes are path-traced from
+logged simulation states at 2560 × 1920 (1024 samples per pixel, 12 diffuse bounces, up to 16 specular/transmission bounces).
+
+
+EmbodiedStudio
+26
+Holodeck
+LayoutVLM
+SAGE
+EmbodiedGen V2
+SceneSmith
+EmbodiedStudio
+T01 / Common light
+T01 / Native light
+3 native lights
+2 native lights
+No exported lights
+7 native lights
+2 native lights
+4 native lights
+R14 / Common light
+R14 / Native light
+3 native lights
+2 native lights
+No exported lights
+7 native lights
+2 native lights
+3 native lights
+M01 / Common light
+M01 / Native light
+4 native lights
+2 native lights
+No exported lights
+12 native lights
+2 native lights
+3 native lights
+Figure S7. Interior-view scene comparisons under two lighting conditions. Each task shows common reference lighting (top)
+and source-native lighting (bottom) from identical cameras, geometry, materials, and exposure settings. Common lighting applies
+the same ceiling and camera-fill setup across all methods; native lighting renders each method’s exported light definitions directly
+under fixed physical camera exposure without manual rescaling. Consequently, scenes without exported lights (SAGE) appear
+black, and scenes whose exported light intensities use non-USD/unscaled conventions (Holodeck’s unitless Unity intensities of
+0.75–1.0 and EmbodiedGen V2’s raw Blender lamp values of 0.25–27) render dark under physical path tracing; primary VIS
+scoring therefore uses common reference illumination. Tabletop requests use task-level perspective views and room requests use
+interior cameras without architectural cutaways (1024-sample path tracing at 1600 × 1200).
+
+
+EmbodiedStudio
+27
+(a) Kitchen: sink, dish rack and storage
+(b) Bathroom: washbasin and storage
+(c) Furnished kitchen with Unitree G1
+(d) Laundry: supplies and work surface
+(e) Utility room: tools and packing area
+(f) Living room: toys, seating and storage
+Figure S8. High-quality interior close views of functional scene areas. Six generated environments rendered from interior
+viewpoints with surrounding surfaces, storage, and furnishings intact (no architectural cutaways). Panel (c) shows a furnished
+kitchen with Unitree G1 in its initial pose; panel (f) shows the living-room toy-cleanup environment. All images use 1024-sample
+path tracing at 2560 × 1600 (12 diffuse bounces, up to 16 specular/transmission bounces).
+
+
+EmbodiedStudio
+28
+T03: Set a place for one person
+T06: Hang a mug on a rack
+R04: Gather baking utensils
+R11: Move a potted plant to a window-side cabinet
+M04: Put away groceries from the entrance
+M06: Restock the bathroom from storage
+Figure S9. Additional generated environments (a). Tabletop details (top), single-room interiors (middle), and multi-room
+cutaways (bottom), rendered from the frozen pre-task scenes at 3000×2250 with 1024 path-tracing samples per pixel (camera-facing
+walls and ceilings hidden for visibility).
+
+
+EmbodiedStudio
+29
+T08: Retrieve a cup from a small cabinet
+T13: Transfer objects using kitchen tongs
+R13: Hang empty clothes hangers
+R19: Store laundry-room supplies
+M08: Fetch tools, sweep, and return them
+M09: Pack items for leaving home
+Figure S10. Additional generated environments (b). Tabletop details (top), single-room interiors (middle), and multi-room
+cutaways (bottom), rendered from the frozen pre-task scenes at 3000×2250 with 1024 path-tracing samples per pixel (camera-facing
+walls and ceilings hidden for visibility).
+
+
+EmbodiedStudio
+30
+T04 Stack three bowls
+Start with three separate, unstacked bowls and a distinct destination. The READY checks include native bowl motion,
+nesting and space at the destination.
+Holodeck
+M 0.0
+R 14.3
+M No set of three bowls or separate stack destination is
+present.
+R The tabletop is visible, but the required bowl bodies and
+nesting geometry are absent.
+LayoutVLM
+M 37.5
+R 0.0
+M Three distinct bowls are on a patterned floor surface. The
+worktable and stack destination are absent.
+R The native product supplies neither independent bowl
+bodies nor bowl collision geometry.
+SAGE
+M 29.2
+R 14.3
+M One bowl appears beside other objects. The full three-bowl
+set and a distinct destination are missing.
+R A visible bowl rim does not supply the three compatible
+movable bowls required for nesting.
+EmbodiedGen V2
+M 0.0
+R 0.0
+M The furnished dining area has a table and chairs but no set
+of task bowls.
+R The required bowl bodies and a usable destination for
+stacking are absent.
+SceneSmith
+M 66.7
+R 42.9
+M Three bowls are present on the table. A distinct stack
+destination is absent.
+R The native nesting check passes. The unspecified
+destination fails the target capacity and access checks.
+EmbodiedStudio
+M 100.0
+R 100.0
+M Three separate, unstacked bowls and a distinct blue target
+ring occupy one worktable.
+R Native shape queries found open cavities about 55 mm deep
+and a supported nesting configuration.
+Figure S11. T04: Stack three bowls. SceneSmith provides compatible bowls but lacks a designated stacking destination.
+EmbodiedStudio supplies both the bowl set and a separate target.
+
+
+EmbodiedStudio
+31
+T15 Build a two-level block structure
+Start with three separate, unstacked blocks on the tabletop. The READY checks include flat contacts, compatible
+dimensions and a clear building area.
+Holodeck
+M 41.7
+R 28.6
+M The block candidates appear as rounded surfaces
+occupying nearly the same location.
+R The source surfaces intersect, and the rounded pieces lack
+the flat contacts needed for the upper block.
+LayoutVLM
+M 0.0
+R 0.0
+M The delivered scene contains a floor plane with no
+worktable or blocks.
+R The required support and separate movable blocks are
+absent.
+SAGE
+M 100.0
+R 100.0
+M Three separate blocks start unstacked on the tabletop.
+R Flat faces and two lower blocks of about 335 mm in height
+provide compatible stacking geometry.
+EmbodiedGen V2
+M 12.5
+R 0.0
+M A table appears in the furnished scene, but the three block
+objects are missing.
+R The task has no block bodies or compatible contact surfaces
+to support a two-level stack.
+SceneSmith
+M 0.0
+R 0.0
+M The room contains a bare table without the three required
+blocks.
+R There are no separate block bodies or candidate
+block-to-block support surfaces.
+EmbodiedStudio
+M 100.0
+R 100.0
+M Three separate blocks start unstacked on the tabletop, with
+space between them.
+R Separate movable bodies, flat contact faces and a clear
+building area satisfy the tested prerequisites.
+Figure S12. T15: Build a two-level block structure. SAGE and EmbodiedStudio satisfy all tested conditions. Other panels
+show different outcomes with a floor, an empty table or rounded candidate objects.
+
+
+EmbodiedStudio
+32
+R20 Pack tools in a storage room
+A screwdriver, wrench, and retracted tape measure start across the workbench and shelving. READY checks whether
+the three tools can be inserted into the open toolbox and the lid can close.
+Holodeck
+M 31.2
+R 0.0
+M The yellow work surface is present. It holds decorative
+objects, including a lantern, and the three tools are absent.
+R The scene supplies neither the toolbox opening nor a
+toolbox lid mechanism.
+LayoutVLM
+M 56.2
+R 16.7
+M A screwdriver and wrench appear on the bench. A tape
+measure is absent.
+R The two white containers have open-looking lids and lack a
+supplied hinge or closure control.
+SAGE
+M 42.7
+R 2.8
+M A workbench and a rack are present. The screwdriver and
+wrench candidates are figurines.
+R The red candidate has no identified receiving opening or
+native lid mechanism.
+EmbodiedGen V2
+M 32.3
+R 0.0
+M The room has a table and open shelves. The three tools and
+toolbox are absent.
+R The empty work surfaces provide no tool insertion target or
+lid to close.
+SceneSmith
+M 94.8
+R 75.0
+M All three tools and an open toolbox are present. The tape
+measure starts on the rack.
+R The opening fits the tools. The box and lid are one rigid
+body, so the lid cannot close independently.
+EmbodiedStudio
+M 100.0
+R 100.0
+M The bench holds the screwdriver and wrench, and the shelf
+holds the retracted tape measure.
+R A bound hinge provides 90◦of lid travel. Native clearance
+checks pass with all three tools inside and the lid closed.
+Figure S13. R20: Pack tools in a storage room. Visible tools and an open toolbox can satisfy MATCH. READY also checks
+whether the native lid can close with all three tools inside.
+
+
+EmbodiedStudio
+33
+R15 Sort books onto labelled shelves
+Start with mixed books on the desk and shelf labels that match the visible cover categories. READY checks book
+motion, shelf support and insertion clearance.
+Holodeck
+M 15.0
+R 12.5
+M The room layout lacks the required desk-book set and
+category-labelled destination shelves.
+R Without the book set and its shelves, the book pickup and
+shelf-placement checks fail.
+LayoutVLM
+M 58.3
+R 41.7
+M Visible books and shelving are supplied, but the shelves
+lack matching category labels.
+R The shelf approach passes. The delivered book geometry
+has no native rigid-body or collision definitions.
+SAGE
+M 10.0
+R 12.5
+M The output lacks a furnished study with a task book set and
+a destination bookcase.
+R The book handling and shelf placement conditions are
+unmet.
+EmbodiedGen V2
+M 31.7
+R 12.5
+M A small shelf unit is present. The requested mix of labelled
+books on the desk is missing.
+R Some shelves can provide support, but the required book
+transfer and matching destinations are absent.
+SceneSmith
+M 63.3
+R 75.0
+M Three books are on the desk. The separate cubby shelf
+lacks matching category labels.
+R The books are independently movable. Whole-book
+insertion passes, while shelf-support judgments differ across
+repeats.
+EmbodiedStudio
+M 98.3
+R 87.5
+M Six books show cover cues, with matching SCIENCE,
+HISTORY and ART shelf labels.
+R Book insertion passes. The floating shelf labels fail the
+support check, with a measured gap of about 60 mm.
+Figure S14. R15: Sort books onto labelled shelves. SceneSmith provides usable book insertion but lacks matching shelf labels.
+EmbodiedStudio supplies the labels, while their unsupported placement reduces READY.
+
+
+EmbodiedStudio
+34
+M08 Fetch tools, sweep, and return them
+Start with a broom and dustpan in storage and rigid debris on the living-room floor. READY checks the passage, sweep
+space and tool and bin receiving geometry.
+Holodeck
+M 60.4
+R 30.3
+M The two rooms and rigid floor debris are present. The
+yellow candidate is a decorative snow globe.
+R The doorway passes. The required tools are absent and the
+bin is a closed collision body.
+LayoutVLM
+M 62.5
+R 18.2
+M The broom is in the living area. Separate storage and a
+dustpan are missing.
+R The floor area is clear. The missing storage and pan prevent
+the retrieval-route and receiving-edge checks.
+SAGE
+M 77.1
+R 51.5
+M The storage and living rooms show a long-handled tool, a
+pan candidate and scattered floor objects.
+R The passage passes. The raised rim of the
+frying-pan-shaped object provides no floor-level collecting
+edge.
+EmbodiedGen V2
+M 22.9
+R 0.0
+M Furnished rooms are visible. The specified storage room,
+tools and floor debris are missing.
+R The required inter-room retrieval and debris collection
+geometry are absent.
+SceneSmith
+M 52.1
+R 45.5
+M Floor debris and a lidded bin are visible. The broom and
+dustpan are absent.
+R The inter-room opening passes. The bin is a single body
+with no available lid motion.
+EmbodiedStudio
+M 100.0
+R 100.0
+M The broom and dustpan start in storage. Separate debris
+and the receiving bin are in the living room.
+R The doorway is about 1.30 m wide. All six debris probes
+clear the pan lip in allowed poses.
+Figure S15. M08: Fetch tools, sweep, and return them. A connected route and a clear floor can pass even when collection fails.
+A raised pan rim or a closed bin changes the receiving condition.
+
+
+EmbodiedStudio
+35
+J Interactive Scene Explorer and Recorded Media
+The project website provides an interactive scene gallery for inspecting frozen environments. Figure S16 shows the
+EmbodiedStudio workbench interface displaying the method-figure kitchen.
+Inspecting task matching and readiness.
+Request-matching cards focus the requested objects, receiving entities,
+and initial arrangements in the 3D scene, while task-readiness cards highlight supporting work surfaces, container
+interiors, and connected access areas. For T11, reviewers can inspect the three designated objects and distractors in the
+tray, the open receiving box, and the surrounding workspace. In the method-figure kitchen, cards frame the food on the
+island, the refrigerator receiving shelf, and the aisle beside the island; a dedicated interior view temporarily hides the
+lower door panel to expose the shelf and cavity. Highlighted bounds derive directly from the frozen scene entities and
+workspace definitions, providing interactive spatial inspection complementary to Section B.
+Walkthrough video.
+The project walkthrough presents the EmbodiedStudio workflow, generated scenes across
+tabletop, single-room, and multi-room scales, and recorded robot executions.
+Figure S16. The EmbodiedStudio workbench interface displaying the frozen kitchen used in the method figure.

@@ -1,0 +1,340 @@
+Title: EgoStudy: How Does Scaling Egocentric Data Affect VLA and WAM Pretraining?
+
+URL Source: https://arxiv.org/pdf/2611.30490v1
+
+Published Time: Tue, 24 Nov 2026 05:14:27 GMT
+
+Number of Pages: 11
+
+Markdown Content:
+# EgoStudy: How Does Scaling Egocentric Data Affect VLA and WAM Pretraining? 
+
+## Puzhen Yuan 1,2,∗ Yanjiang Guo 1,2,∗ Yichen Liu 1,2,∗ Xiang Zhu 1,2 Qingzhou Lu 1,2
+
+## Chenxin Liu 1,2 Tun Ban 2,3 Haodong Yan 4 Zhide Zhong 4 Jianyu Chen 1,2,†
+
+1Tsinghua University 2Shanghai Qi Zhi Institute 3Shanghai Jiao Tong University 4HKUST (GZ) 
+
+> ∗
+
+Equal contribution †Corresponding author Project page: https://puzhenyuan.github.io/EgoStudy-website EgoStudy: unified pretraining and evaluation protocol 
+
+Egocentric human demonstrations Bimanual robot data 
+
+> Human-to-robot transfer
+
+VLA 
+
+> vs
+
+WAM      
+
+> Pretraining: scale egocentric data + fixed robot data Evaluation: holdout episodes
+> EgoDex VITRA Self-collected Self-collected RoboCasa-GR1 Bimanual XHand
+
+Human-to-robot transfer & Scaling 
+
+Wrist translation MSE RoboCasa-GR1 5.5 66.5 7         
+
+> ×10 ⁻³m²
+> VLA ̂= 6.709 −0.530log Ep10
+> WAM ̂= 6.407 −0.393log Ep10
+> 1
+> ~180 h
+> 3
+> ~540 h
+> 10
+> ~1,800 h
+> 30
+> ~5,400 h
+> 100
+> ~18,000 h
+> Egocentric data (%) / pre-filtering hours
+> VLA: larger scaling gains WAM: lower validation loss
+
+Which Pretraining choices ？      
+
+> “Place the mug in the rack”
+> wipe reach →grasp place →release move
+> complete action
+
+Semantic completeness 
+
+> scene · object motion · camera left / right hand
+
+Detailed captions Source diversity   
+
+> VLA fixed-step WAM event-level
+
+Temporal sampling 
+
+Which Action components ？
+
+Wrist translation Wrist rotation Fingertip pose   
+
+> Consistent gains No consistent gains
+> xyz
+
+How VLA and WAM differ ？
+
+VLA Align 
+
+WAM No consistent alignment 
+
+Visual features as data scale VLA-Qwen4B ≈ VLA-Qwen8B WAM-Wan14B > WAM-Wan5B Different backbone scaling gains 
+
+Figure 1. Overview of EgoStudy. We conduct a controlled study by scaling egocentric human data while keeping robot training exposure fixed (top left). Increasing human data reduces wrist translation error for both VLAs and WAMs (top right). The bottom panels show how scaling behavior varies with pretraining choices, across action components, and between VLAs and WAMs. 
+
+## Abstract 
+
+Egocentric human manipulation data offer a scalable re-source for training dexterous robot policies. However, how effectively robots can learn and benefit from these data re-mains unclear due to the embodiment gap between humans and robots. We present EgoStudy, a systematic, controlled study of egocentric data for robot learning. Holding the robot dataset fixed, we vary the scale and diversity of ego-centric data, data processing strategies, and co-training configurations. We investigate three questions: (1) Which data processing and pretraining choices most effectively exploit egocentric data? (2) Which components of robot action prediction benefit most from scaling these data? (3) How do scaling effects differ between vision-language-action models (VLAs) and world-action models (WAMs)? Our experiments yield three main findings. First, data di-versity, alignment between trajectories and detailed lan-guage annotations are key factors in effective transfer. Sec-ond, scaling egocentric data yields larger gains in predict-ing end-effector translation than in predicting fine-grained finger movements. Third, WAMs perform better when ego-
+
+1arXiv:2611.30490v1 [cs.RO] 23 Nov 2026 centric data are limited, whereas VLAs exhibit greater gains as the amount of egocentric data increases. Together, these findings provide practical guidance on processing and us-ing egocentric data to train VLAs and WAMs, while clarify-ing the benefits and limitations of scaling these data. 
+
+## 1. Introduction 
+
+Learning general-purpose dexterous manipulation requires experience spanning diverse objects, environments, and in-teraction patterns. Robot demonstrations provide direct supervision for control, but collecting them at scale re-quires substantial hardware resources and effort for oper-ation and maintenance. Egocentric human videos offer an attractive source of manipulation experience: people per-form a broad range of everyday activities, exposing mod-els to interactions that are expensive to reproduce through robot data collection. Recent efforts have made this ex-perience increasingly accessible through hand-motion an-notations [1–3], creating opportunities to pretrain Vision– Language–Action Models (VLAs) [4–6] and World–Action Models (WAMs) [7, 8] with growing amounts of human ex-perience. However, limited attention [8–10] has been given to the fundamental questions about scaling egocentric data for robot foundation model pretraining: • Which data processing and pretraining choices most ef-fectively exploit egocentric data? • Which components of robot action prediction benefit most from scaling these data? • How do egocentric scaling effects differ between VLAs and WAMs? Answering these questions requires examining more than data volume alone. Existing studies have shown that egocentric human videos can improve robot policy learn-ing, but their conclusions are difficult to compare. Dif-ferent studies typically use different robot datasets, action representations, model architectures, optimization budgets, and evaluation protocols. Consequently, it remains unclear whether an observed improvement comes from additional human experience, a particular data-processing choice, or a model-specific training recipe. Moreover, most evalua-tions report an aggregate action loss, leaving open which components of dexterous control actually benefit from ego-centric pretraining and whether these offline gains translate to closed-loop control. Studying VLAs and WAMs together is particularly in-formative because they learn from different pretrained pri-ors and objectives. Representative VLAs adapt vision-language representations for action prediction [4, 10–14], while video-based WAMs combine action learning with fu-ture visual prediction [8, 15–17]. These differences sug-gest that the same egocentric experience may benefit the two model families in different ways. To investigate these questions, we conduct a systematic empirical study named EgoStudy, a unified pretraining and evaluation protocol for VLAs and WAMs. EgoStudy com-bines egocentric human demonstrations and bimanual robot data through a shared dexterous action interface describing wrist motion and fingertip poses, providing common action targets across embodiments and supporting comparisons between model families. We vary only the scale and con-struction of the egocentric human data, including episode curation, source diversity, caption detail, and temporal sam-pling, while holding robot training data and exposure fixed. We assess human-to-robot transfer using a common evalua-tion protocol with held-out samples, component-wise action metrics, and validation loss on robot data. Finally, stan-dardized robot posttraining and evaluation on target robot domain ensure that pretraining improvements translate into better deployment outcomes. The results reveal that the benefits of egocentric pre-training are selective rather than uniform. Controlled com-parisons in EgoStudy show that VLAs show larger gains from scaling egocentric data, and WAMs generally attain lower robot-domain validation loss. Semantically com-plete episodes, detailed language captions, diverse egocen-tric data, fixed-step sampling for VLA and event-level sam-pling for WAM pretraining all contribute to lower robot validation loss and stronger human-to-robot transfer. Scal-ing egocentric data improves wrist-motion prediction more than finger-motion prediction. Furthermore, we compare how the visual representations of VLAs and WAMs evolve as egocentric data increases and how their gains vary with backbone capacity, providing a basis for explaining why the two model families scale differently. Together, these find-ings provide practical guidance and empirical insights for training VLAs and WAMs with human videos, while reveal-ing the capability gains and limitations of scaling egocentric data. Our contributions are as follows: • Pretraining protocol . We introduce EgoStudy, which in-cludes a unified pretraining and evaluation protocol to support systematic study of egocentric human-to-robot transfer across VLAs and WAMs. • Comprehensive study . We conduct comprehensive ex-periments of data scale, semantic completeness, caption detail, source diversity, temporal sampling, action com-ponents and backbone capability, identifying how these choices affect robot foundation model pretraining. • Practical guidance . We derive practical recommenda-tions for improving human-to-robot transfer, outline ex-pected limitations, and offer insights into the performance discrepancies between VLA and WAM scaling. 22. Related Work 
+
+2.1. Robot Foundation Models 
+
+Vision–language–action models adapt pretrained vision– language backbones to predict robot actions from obser-vations and language instructions [18–21]. RT-2 [6] and OpenVLA [4] predict discrete action tokens, while GR00T N1 [22] and π0.5 [5] use an action expert to generate con-tinuous action sequences. Recent work also explores how to connect perception and control, either by separating high-level visual reasoning from low-level action genera-tion [23, 24] or by training a shared model for multimodal understanding and future prediction [25, 26]. Video-based policies also learn from how a scene changes during manipulation. The VPP family [8, 16] and GE-Act [27] use predictive video features to generate ac-tions. DreamZero [7], Fast-WAM [15], OpenWAM [28], and LingBot-VA [29] couple video and action prediction during training, with different choices about how the two streams interact and whether to generate future frames at inference. We use StarVLA [30] and Fast-WAM [15] to compare these two model families in the same dexterous action space. 
+
+2.2. Learning from Egocentric Videos 
+
+Egocentric demonstrations provide two forms of supervi-sion for robot manipulation. First, tracked human hand mo-tion supplies action targets for dexterous imitation [31, 32] and for co-training on human and robot demonstrations [33, 34]. VITRA [9] and EgoScale [35] pair egocentric observa-tions with hand trajectories for policy pretraining and report improved downstream manipulation as the amount of hu-man data increases. Kareer et al. [12] find that diverse robot pretraining improves transfer from human video, while Hu-manScale [36] shows that curated human demonstrations can outperform an equal amount of robot pretraining data. Even with accurate hand tracks, differences in how humans and robots move can limit transfer [37–39]. Second, video records the effects of an action on the scene, such as an object moving as a hand grasps it. Open-WAM [28], Open-HumanWAM [40], and GE-Act 2.0 [41] use human manipulation footage to train visual prediction alongside or before action learning. In a comparison of pre-diction targets, EgoWAM [42] reports stronger transfer on bimanual tasks when predicting visual features or 3D mo-tion instead of pixels. Ego4WAM [43] studies how human– robot alignment, task diversity, and action supervision af-fect transfer within a fixed WAM. We compare VLAs and WAMs at fixed robot exposure and measure how scaling human data affects wrist translation, wrist rotation, and fin-gertip pose. Egocentric video Egocentric video  
+
+> RoboCasa-GR1 Bimanual XHand
+> Figure 2. Red points and arrows indicate positions and orientations (omitting 2 axes for clarity), respectively, in shared dexterous ac-tion space and different embodiments.
+
+## 3. Study Design 
+
+EgoStudy provides a shared pretraining pipeline and matched evaluation protocols to enable controlled compar-isons of egocentric human-to-robot transfer in VLAs and WAMs. The study examines which data choices improve robot action prediction, how the gains differ between wrist and finger motion, and the scaling difference between VLAs and WAMs. 
+
+3.1. Model Architecture 
+
+The VLA pairs a pretrained Qwen3-VL-4B-Instruct vision– language backbone with a GR00T-style action expert [22, 30]. The backbone encodes the current camera views and instruction. Given these features and the current geometric state, the action expert predicts continuous actions. The WAM pairs a pretrained video backbone Wan2.1-I2V-14B-480P with an action diffusion transformer for joint video–action prediction [15]. Action tokens attend to video latents as the model jointly predicts future video and actions from the initial observation, instruction, and state. During pretraining, both models predict 32-step chunks in the same 108-dimensional action space. Each hand con-tributes a wrist pose and five fingertip poses, each encoded as a 3D position and a 6D rotation [44]. Let (pw(t), R w(t)) 
+
+and (pf (t), R f (t)) denote the world poses of a wrist and one of its fingertips. We denote the anchor time by 0 and the rotation from initial camera axes to world axes by Rc, 0.The wrist targets at time t are 
+
+∆pw(t) = R⊤
+
+> c, 0
+
+ pw(t) − pw(0) , (1) 
+
+∆Rw(t) = R⊤
+
+> c, 0
+
+Rw(t)Rw(0) ⊤Rc, 0. (2) Wrist translation ∆pw(t) captures displacement from the initial wrist position, expressed in the initial camera frame. Wrist rotation ∆Rw(t) captures the change in wrist orien-tation in the same frame. The fingertip targets at that time 3Self-collected 25.7%    
+
+> EgoDex 22.0%
+> Bimanual XHand 20.0%
+> VITRA 24.7%
+> Ego4D 14.4%
+> RoboCasa-GR1 5.0% HOI4D 1.1% HOT3D 1.5% Something-Something V2 3.8% EPIC-KITCHENS 6.5%
+> Egocentric 75% Robot 25%
+
+Figure 3. Pretraining samples allocation. Egocentric datasets receive 75% of samples, with probabilities proportional to the square root of their filtered durations; VITRA aggregates three subsets. The sampling probabilities of Bimanual XHand (20%) and RoboCasa-GR1 (5%) are fixed across experiments. Table 1. Post-filtering duration of the pretraining data (hours). The egocentric pool is curated from about 18,000 hours of raw video. 
+
+Category Dataset Hours 
+
+Egocentric EgoDex 633.831 VITRA (subtotal) 347.217 Ego4D 272.855 EPIC-KITCHENS 55.808 Something-Something V2 18.554 HOT3D 2.936 HOI4D 1.525 Self-collected 867.414 Robot Bimanual XHand 272.676 RoboCasa-GR1 80.837 
+
+Total 2,206.436 
+
+are 
+
+pf |w(t) = Rw(t)⊤ pf (t) − pw(t), (3) 
+
+Rf |w(t) = Rw(t)⊤Rf (t). (4) Fingertip poses describe the position and orientation of each fingertip relative to its wrist at the target step, capturing hand articulation separately from wrist motion. Each rota-tion matrix is encoded by its first two columns to obtain the 6D representation. Section 4.3 examines how transfer from egocentric data differs across these action components. Fig-ure 2 illustrates the evaluation data and shared dexterous action representation. Both models use AdamW with cosine learning-rate de-cay and matched batch sizes and update counts. Masked action flow matching supervises both models, with an addi-tional video flow-matching loss for the WAM. Supplemen-tary details the model training settings and action represen-tation. 
+
+3.2. Data Composition and Processing 
+
+The human training pool combines self-collected demon-strations with hand-annotated clips from the public ego-centric datasets EgoDex [3], HOI4D [45], HOT3D [46], and VITRA [9]. VITRA contributes clips from Ego4D [47], EPIC-KITCHENS [48], and Something-Something V2 [49]. Robot demonstrations come from di-verse tabletop tasks in self-collected Bimanual XHand and simulated kitchens in RoboCasa-GR1 [50]. A common episode format stores synchronized RGB frames, camera poses, and hand poses at 20 Hz, together with a language caption. Human hand poses come from an-notations or tracking, and robot hand poses from forward kinematics. The curation pipeline aligns both to a common coordinate convention. Source-specific segmentation pro-duces semantically complete action clips, which a vision– language model annotates with detailed captions. Filtering further removes clips with unusable video, hand tracks, or camera trajectories. Validity masks exclude invalid pose coordinates, and action normalization uses fixed per-source statistics. Supplementary details the segmentation and cap-tioning pipelines for human and robot demonstrations. The main experiment applies the same data fraction to all egocentric sources while fixing each robot source’s train-ing pool and sampling probability. Within the human mix-ture, weights are proportional to the square root of each source’s eligible training time count, tempering the influ-ence of larger datasets. At a fixed global batch size and up-date count, each robot source contributes the same expected number of samples, allowing us to compare robot learning across human data scales. 
+
+3.3. Experimental Protocol and Metrics 
+
+Offline evaluation measures masked mean squared error on denoised actions in unnormalized coordinates. We re-port separate errors for wrist translation, wrist rotation, and fingertip poses. Following the action representation in Sec. 3.1, we evaluate denoised predictions after reversing action normalization. Define 
+
+MSE m(ˆ x, x ) = 
+
+P 
+
+> j
+
+mj (ˆ xj − xj )2
+
+P 
+
+> j
+
+mj
+
+, (5) where j indexes scalar coordinates across all samples and target steps in each robot holdout, and mj indicates validity. The component losses are 
+
+Ltrans = MSE m( c∆pw, ∆pw),
+
+Lrot = MSE m(ˆ rw, r w),
+
+Lfinger = MSE m(ˆ qf , q f ),
+
+(6) 41 3 10 30 100 Egocentric training data (%) 3456Wrist translation MSE (10 −3 m2)                     
+
+> Bimanual XHand ̂
+> E= 5.241 −0.486log 10 p
+> RoboCasa-GR1 ̂
+> E= 6.709 −0.530log 10 p(a) VLA robot validation. 1310 30 100 Egocentric training data (%) 3456Wrist translation MSE (10 −3 m2)
+> Bimanual XHand ̂
+> E= 4.320 −0.418log 10 p
+> RoboCasa-GR1 ̂
+> E= 6.407 −0.393log 10 p(b) WAM robot validation.
+
+Figure 4. Does scaling egocentric data improve robot learning? We pretrain the VLA (left) and WAM (right) with 1%, 3%, 10%, 30%, and 100% of the egocentric human data while keeping robot training exposure and the optimization budget fixed. We evaluate wrist translation MSE on held-out trajectories from Bimanual XHand and RoboCasa-GR1. All four model–domain pairs show a consistent downward trend, indicating effective human-to-robot transfer in EgoStudy. 
+
+where rw = ρ6(∆ Rw), qf = [ pf |w; ρ6(Rf |w)] , and ρ6
+
+concatenates the first two columns of a rotation matrix. The fingertip loss jointly averages position and rotation coordi-nates. We report the mean value on 3 training seeds and error bars. For closed-loop evaluation, we adapt each pretrained policy to RoboCasa-GR1 under a matched posttraining and control protocol. We posttrain on the official dataset only with fixed-step sampling from the pretrained checkpoint, and use a pretrained neural IK to convert fingertip poses to hand joints for deployment. For Robocasa, we report task success rate over 10 trials per task, resulting 240 trials over-all. Supplementary material gives the posttraining hyperpa-rameters, action interface, controller, and rollout settings. 
+
+## 4. Experiments and Analysis 
+
+Using the protocol in Sec. 3, we first assess human-to-robot transfer in EgoStudy through held-out robot action predic-tion and RoboCasa-GR1 task success rates (Sec. 4.1). The remaining sections address the three proposed questions: • Section 4.2 tests which data processing and pretraining choices improve human-to-robot transfer. • Section 4.3 examine which component of action capabil-ities improve as human data scale. • Section 4.4 investigates why VLAs and WAMs exhibit different scaling behavior by comparing their visual rep-resentations and examining the role of backbone capacity. 
+
+4.1. Human-to-Robot Transfer 
+
+The scaling sweep tests whether additional human experi-ence improves robot learning under a fixed robot data bud-get. Each scale changes the eligible human training pool while preserving robot pools, their sampling probabilities, and the optimization budget, as described in Sec. 3.2. Fig-ure 4 compares the default VLA and WAM configurations. Each semilog fit ˆE(p) = a + b log 10 p summarizes the change in mean wrist translation MSE per tenfold increase in the human data percentage p. From 1% to 100% , the reported error falls by 20 .2% for the VLA and 18 .8% for WAM on Bimanual XHand, and by 14 .6% and 9.6% , re-spectively, on RoboCasa-GR1. Mean Bimanual XHand error decreases at each successive fraction for both mod-els. Overall, VLAs exhibit more pronounced scaling gains, and WAMs achieve lower robot validation loss and higher downstream performance. 1 10 100 Egocentric training data (%) 30 35 40 45 50 Success rate (%)   
+
+> 38.3% 39.2% 43.8%
+> VLA w/o pretrain
+> 39.6% 43.3% 45.4%
+> WAM w/o pretrain
+> VLA WAM
+
+Figure 6. Do pretraining gains carry over to robot control? 
+
+RoboCasa-GR1 task success increases after posttraining for both model families, consistent with the decrease in pretraining vali-dation loss. Gray dashed lines mark the corresponding baselines without pretraining. 
+
+Under the matched RoboCasa-GR1 evaluation protocol in Sec. 3.3, the VLA success rate rises from 38 .3% to 43 .8% 
+
+and the WAM rate from 39 .6% to 45 .4% as the egocen-5XHand RoboCasa XHand RoboCasa                     
+
+> 02468Wrist translation MSE (10 −3 m2)
+> VLA WAM
+> 4.11 5.13 5.65 6.51 3.45 5.51 5.69 7.08
+> Curated clips Unsplit recordings (a) Episode semantic completeness. XHand RoboCasa XHand RoboCasa
+> 02468Wrist translation MSE (10 −3 m2)
+> VLA WAM
+> 4.11 6.82 5.65 5.85 3.45 6.84 5.69 7.51
+> Detailed captions Simpli fi ed captions (b) Caption detail. XHand RoboCasa XHand RoboCasa
+> 010 20 30 Wrist translation MSE (10 −3 m2)
+> VLA WAM
+> 4.70 13.28 5.90 26.52 3.64 15.62 5.62 32.06
+> Mixed egocentric (30%) + robot data EgoDex only + robot data
+> (c) Source diversity. XHand RoboCasa XHand RoboCasa
+> 02468Wrist translation MSE (10 −3 m2)
+> VLA WAM
+> 4.11 3.49 5.65 1.83 3.45 4.21 5.69 7.51
+> Event-level Fixed-step (d) Sampling method.
+
+Figure 5. Which data processing and co-training designs improve transfer? Complete episodes, detailed captions, and the dataset diversity yield lower wrist translation error on both robot holdouts for both model families. This indicates that data diversity and alignment between trajectories and detailed language annotations are key factors in effective transfer. Moreover, fixed-step sampling yields lower error for the VLA, and event-level sampling yields lower error for the WAM. 
+
+tric fraction increases from 1% to 100% (Fig. 6). At the three fractions with rollout results, lower RoboCasa-GR1 validation error coincides with higher posttraining success for both models, providing a basis for using robot-domain validation loss to characterize pretraining performance. 
+
+4.2. Processing and Pretraining Choices 
+
+Four ablations test which egocentric pretraining choices im-prove transfer to the robot domains, with each ablation changing one pretraining factor at a time within a model family. These factors include episode completeness, cap-tion detail, source diversity, and temporal sampling. The comparisons match optimization budgets and robot expo-sure within each model family. Figure 5 reports wrist trans-lation MSE on the shared robot holdout. 
+
+Episode semantic completeness. In this experiment, we compare the impact of splitting data into semantically com-plete action segments on egocentric pretraining. Unsplit recording ablation preserves the original video duration while simply adding detailed annotations. At matched train-ing steps on the full human pool, curated clips yield lower validation error than unsplit recordings for both model fami-lies in both robot domains. Segmentation and filtering retain complete actions with a recognizable goal and observable completion. This gives the model a clearer correspondence between the instruction and the sampled motion during joint pretraining on human and robot data (See supplementary material for visualization). 
+
+Detailed Caption. The simplified-caption ablation retains the trajectories and pose targets and replaces task instruc-tions with a simplified caption during training and holdout evaluation. The simplified caption only contains two words: one verb for an action, one word for an object. Both mod-els benefit from detailed captions on the diverse real-robot XHand holdout and Robocasa-GR1 simulation holdout. 
+
+Source diversity. After filtering, EgoDex contains slightly more than 30% of the multi-source egocentric pool. In this ablation experiment, we use only EgoDex and robot data for pretraining, comparing against that which utilizes 30% mixed-source egocentric data. For both the VLA and WAM, EgoDex-only training yields higher wrist translation MSE on both robot holdouts, reaching 2.8–5.7 times the corresponding mixed-source reference values in Fig. 5c. At comparable human data volumes, the multi-source mixture provides broader coverage of actions, objects, and environ-ments for robot foundation model pretraining. The mixed condition also retains robot demonstrations, so the observed gap reflects changes in both egocentric source diversity and robot supervision. 
+
+Sampling method. VPP2 [8] and WALL-WM [51] use se-mantically coherent events during pretraining to improve generalization across manipulation tasks. Motivated by these studies, we test whether sampling across a com-plete event during pretraining benefits both model families. 61 3 10 30 100 34.5 6                    
+
+> VLA
+> 1310 30 100 0.03 0.045 0.06
+> 1310 30 100 0.03 0.06 0.09
+> 1310 30 100 34.5 6
+> WAM
+> 1310 30 100 0.03 0.045 0.06
+> 1310 30 100 0.03 0.06 0.09
+
+Wrist translation  
+
+> MSE (10 −3m2)
+
+Wrist rotation 
+
+> MSE (6D coordinates)
+
+Fingertip poses        
+
+> MSE (mixed coordinates)
+> Bimanual XHand RoboCasa-GR1 Egocentric training data (%) Figure 7. Which action components benefit most from scaling egocentric data? We measure mean squared error (MSE) separately for wrist translation, wrist rotation, and fingertip pose on high-quality, held-out robot trajectories. Across both robot domains and model families, wrist translation MSE generally decreases as egocentric data scale, while wrist rotation and fingertip pose errors show no consistent decline . We hypothesize that due to human–robot embodiment gap and errors in estimating actions limit transfer primarily to large-scale motions such as wrist translation, with less benefit for the finger movements and wrist rotations.
+
+Event-level sampling distributes action targets uniformly across the episode, whereas fixed-step sampling selects the same number of targets at a constant stride. We use the same episodes, captions, and evaluation timestamps in both con-ditions. On both robot holdouts, event-level sampling yields lower wrist translation MSE for the WAM, while fixed-step sampling yields lower MSE for the VLA (Fig. 5d). One pos-sible explanation is that the WAM benefits from observing how an event unfolds, while a fixed stride gives the VLA a consistent time interval for predicting displacement. For the scaling experiments, we use event-level sampling for both models to keep the temporal sampling protocol matched (Fig. 4). 
+
+4.3. Transfer Across Action Components 
+
+The second question in Sec. 1 asks which robot prediction capabilities improve as egocentric data scale. Figure 7 sep-arates wrist translation, wrist rotation, and fingertip pose er-ror at 1% , 3% , 10% , 30% , and 100% of the human pool under fixed robot exposure. Across both robot domains, the reported wrist translation errors show an overall de-crease for both model families, with larger relative reduc-tions for the VLA. Wrist rotation and fingertip pose errors show no common improvement across models and domains. We hypothesize that errors in action labels estimated from egocentric video obscure small changes in wrist orientation and fingertip pose more readily than larger wrist displace-ments. During contact, even a small pose error can change which part of a finger touches an object, and the adjustment needed to maintain contact can differ between human and robot hands. These factors may limit how much additional egocentric data helps predict the fine motions required for dexterous manipulation. 
+
+4.4. How VLAs and WAMs Scale Differently 
+
+The default VLA in the preceding experiments uses StarVLA with a Qwen3-VL-4B-Instruct backbone and a GR00T-style action expert. The default WAM uses the joint Fast-WAM architecture with a Wan2.1-I2V-14B-480P video backbone. In Figure 4, using action validation loss as the metric, VLA demonstrates a more pronounced human-to-robot transfer effect on both robot domains, whereas WAM achieves a lower validation loss. We examine how visual representations change with egocentric data scale and vary the backbones to investigate what causes the differences in human-to-robot transfer be-havior between VLA and WAM. 
+
+Cross-embodiment feature alignment. For each final checkpoint, we mean-pool visual tokens from the same ob-servation frames and ℓ2-normalize each resulting feature. We probe the final VLA layer with native camera views and WAM layers 10, 20, 30, and 40 (final) with the main camera frame. Relative separation R divides the distance between the egocentric and robot feature means by their pooled within-domain dispersion. Across the three data fractions shown, R decreases for the VLA on both robot do-mains (Fig. 8). In contrast, the feature distributions across the various layers of WAM do not converge as the egodata scale increases—unlike what is observed with VLA. 
+
+Backbone capability. We change the VLA backbone to 71 10 100 01234Relative separation  R VLA · Final layer            
+
+> 110 100 00.5 11.5 2WAM · Layer 10
+> 110 100
+> WAM · Layer 20
+> 110 100
+> WAM · Layer 30
+> 110 100
+> WAM · Layer 40 (Final)
+> Bimanual XHand RoboCasa-GR1 Egocentric training data (%)
+
+Figure 8. How do VLA and WAM visual features change with scale? As egocentric data scale, relative separation R between human and robot features decreases in both robot domains for the VLA but shows no consistent decrease across the WAM layers examined. We hypothesize that human and robot features align more closely in our VLA because it only needs to output actions in a shared action space. Our WAM must also predict future video, which may encourage it to retain visual differences between human and robot hands. 1 10 100 4567Wrist translation MSE (10 −3 m2)        
+
+> VLA (Qwen3-VL 4B)
+> 110 100
+> VLA (Qwen3-VL 8B)
+> 110 100
+> WAM (Wan2.1 14B)
+> 110 100
+> WAM (Wan2.2 5B)
+> Bimanual XHand RoboCasa-GR1 Egocentric training data (%)
+
+Figure 9. How does backbone choice affect scaling gains between VLA and WAM? The wrist translation error decreases to the same extent across different VLAs, indicating that the 4B backbone is already capable of effectively extracting features shared between the egocentric and robot data. When the backbone of WAM is changed to 5B, its human-to-robot capability declines indicating that WAM relies more heavily on a powerful video backbone to assimilate egocentric data. 
+
+Qwen3-VL-8B-Instruct and WAM backbone to Wan2.2-TI2V-5B to test the influence of backbone capability. Wrist translation error falls with scale for both the Qwen3-VL 4B and Qwen3-VL 8B VLAs (Fig. 9). The reduction in relative feature separation is consistent with an action objective that favors shared motion cues and dis-counts embodiment-specific appearance. Robot demonstra-tions provide task-specific action supervision, and egocen-tric demonstrations expand the coverage of shared motions. The observed scaling gains suggest that a 4B backbone can already exploit this structure. Wan2.1 wrist translation error falls with scale in both do-mains just like VLAs. However, a less capable Wan2.2 backbone struggles to translate scaled egodata into im-proved robot action prediction performance (Fig. 9). The configurations differ only in the video backbone, suggest-ing that WAMs rely more on powerful pretrained backbones than VLAs. These findings reveal a previously underestimated distinction between VLA and WAM: VLA models embodiment-invariant actions, which can be learned effec-tively using smaller models by focusing on the common-alities within action data—thereby bypassing the need to model embodiment- or scene-specific variations and mak-ing the data easier to scale. In contrast, WAM benefits more from a superior video base model, depending on the video backbone’s capacity to assimilate egocentric video data, thus enhancing video prediction capabilities yields more significant scaling gains—with actions merely being extracted from the video. However, pixel-level prediction tends to distract WAM by forcing it to focus on the specific embodiment, which may ultimately limit its scaling poten-tial compared to VLA. Moreover, in terms of the trend to-ward egocentric scaling, video priors may serve a function similar to that of egocentric pretraining for robot foundation models, as both provide prior knowledge regarding diverse environments, motions, and objects. 
+
+## 5. Conclusion 
+
+EgoStudy brings egocentric human and bimanual robot demonstrations into a shared dexterous action space for controlled VLA and WAM pretraining and evaluation, en-abling effective human-to-robot transfer. We conduct com-prehensive experiments of data scale, semantic complete-ness, caption detail, source diversity, temporal sampling, action components and backbone capability, identifying how these choices affect robot foundation model pretrain-ing. First, data diversity, alignment between trajectories and 8detailed language annotations are key factors in effective transfer. Second, scaling egocentric data yields larger gains in predicting end-effector translation than in predicting fine-grained finger movements. Third, WAMs perform better when egocentric data are limited, whereas VLAs exhibit greater gains as the amount of egocentric data increases. Experiments involving visual features and backbone vari-ations indicate that the scaling of VLA may stem from the modeling of shared actions, whereas the scaling of WAM may depend on the video backbone’s capacity to assimilate egocentric video data—with actions merely being extracted from the video prediction. Together, these findings reveal the capability gains and limitations of scaling egocentric data. 
+
+## 6. LLM Usage Statement 
+
+We used large language models (LLMs) to assist with manuscript polishing, figure refinement, and experimen-tal implementation. LLMs were not used to generate or develop the core research ideas, hypotheses, or method-ological contributions. All scientific content, experi-mental results, and conclusions were independently veri-fied by the authors, who take full responsibility for the work. 
+
+## References 
+
+[1] Zhengdi Yu, Stefanos Zafeiriou, and Tolga Birdal. Dyn-hamr: Recovering 4d interacting hand motion from a dy-namic camera. In 2025 IEEE/CVF Conference on Com-puter Vision and Pattern Recognition (CVPR) , pages 27716– 27726. IEEE, 2025. 2 [2] Rolandos Alexandros Potamias, Jinglei Zhang, Jiankang Deng, and Stefanos Zafeiriou. Wilor: End-to-end 3d hand lo-calization and reconstruction in-the-wild. In 2025 IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pages 12242–12254. IEEE, 2025. [3] Ryan Hoque, Peide Huang, David J. Yoon, Mouli Sivapu-rapu, and Jian Zhang. EgoDex: Learning dexterous ma-nipulation from large-scale egocentric video. arXiv preprint arXiv:2505.11709 , 2026. 2, 4 [4] Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, Ted Xiao, Ashwin Balakrishna, Suraj Nair, Rafael Rafailov, Ethan Fos-ter, Grace Lam, Pannag Sanketi, Quan Vuong, Thomas Kol-lar, Benjamin Burchfiel, Russ Tedrake, Dorsa Sadigh, Sergey Levine, Percy Liang, and Chelsea Finn. OpenVLA: An open-source Vision-Language-Action model. arXiv preprint arXiv:2406.09246 , 2024. 2, 3 [5] Physical Intelligence, Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Adnan Esmail, Michael Equi, Chelsea Finn, Niccolo Fusai, Manuel Y. Gal-liker, Dibya Ghosh, Lachy Groom, Karol Hausman, Brian Ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Devin LeBlanc, Sergey Levine, Adrian Li-Bell, Mohith Mothukuri, Suraj Nair, Karl Pertsch, Allen Z. Ren, Lucy Xiaoyang Shi, Laura Smith, Jost Tobias Springenberg, Kyle Stachowicz, James Tanner, Quan Vuong, Homer Walke, Anna Walling, Haohuan Wang, Lili Yu, and Ury Zhilinsky. π0.5: Avision-language-action model with open-world generaliza-tion. arXiv preprint arXiv:2504.16054 , 2025. 3 [6] Brianna Zitkovich, Tianhe Yu, Sichun Xu, Peng Xu, Ted Xiao, Fei Xia, Jialin Wu, Paul Wohlhart, Stefan Welker, Ayzaan Wahid, Quan Vuong, Vincent Vanhoucke, Huong Tran, Radu Soricut, Anikait Singh, Jaspiar Singh, Pierre Sermanet, Pannag R. Sanketi, Grecia Salazar, Michael S. Ryoo, Krista Reymann, Kanishka Rao, Karl Pertsch, Igor Mordatch, Henryk Michalewski, Yao Lu, Sergey Levine, Lisa Lee, Tsang-Wei Edward Lee, Isabel Leal, Yuheng Kuang, Dmitry Kalashnikov, Ryan Julian, Nikhil J. Joshi, Alex Irpan, Brian Ichter, Jasmine Hsu, Alexander Herzog, Karol Hausman, Keerthana Gopalakrishnan, Chuyuan Fu, Pete Florence, Chelsea Finn, Kumar Avinava Dubey, Danny Driess, Tianli Ding, Krzysztof Marcin Choromanski, Xi Chen, Yevgen Chebotar, Justice Carbajal, Noah Brown, An-thony Brohan, Montserrat Gonzalez Arenas, and Kehang Han. RT-2: Vision-language-action models transfer web knowledge to robotic control. In Proceedings of the 7th Con-ference on Robot Learning , pages 2165–2183, 2023. 2, 3 [7] Seonghyeon Ye, Yunhao Ge, Kaiyuan Zheng, Shenyuan Gao, Sihyun Yu, George Kurian, Suneel Indupuru, You Liang Tan, Chuning Zhu, Jiannan Xiang, Ayaan Malik, Kyungmin Lee, William Liang, Nadun Ranawaka, Jiasheng Gu, Yinzhen Xu, Guanzhi Wang, Fengyuan Hu, Avnish Narayan, Johan Bjorck, Jing Wang, Gwanghyun Kim, Dan-tong Niu, Ruijie Zheng, Yuqi Xie, Jimmy Wu, Qi Wang, Ryan Julian, Danfei Xu, Yilun Du, Yevgen Chebotar, Scott Reed, Jan Kautz, Yuke Zhu, Linxi ”Jim” Fan, and Joel Jang. World action models are zero-shot policies. arXiv preprint arXiv:2602.15922 , 2026. 2, 3 [8] Yanjiang Guo, Haodong Yan, Zhide Zhong, Zhongru Zhang, Qingyuan Yang, Qingzhou Lu, Xiaoyu Chen, Yen-Jen Wang, Shuying Deng, Chenghan Yang, Puzhen Yuan, Chenxin Liu, Tun Ban, Xiang Zhu, Yichen Liu, Kun Feng, Haoang Li, and Jianyu Chen. Video prediction policy 2: Predict better, act better, 2026. 2, 3, 6 [9] Qixiu Li, Yu Deng, Yaobo Liang, Lin Luo, Lei Zhou, Chengtang Yao, Lingqi Zeng, Zhiyuan Feng, Huizhi Liang, Sicheng Xu, Yizhong Zhang, Xi Chen, Hao Chen, Lily Sun, Dong Chen, Jiaolong Yang, and Baining Guo. Scal-able Vision-Language-Action model pretraining for robotic manipulation with real-life human activity videos. arXiv preprint arXiv:2510.21571 , 2025. 3, 4 [10] Xiang Zhu, Puzhen Yuan, Yichen Liu, and Jianyu Chen. Harp-vla: Human-robot aligned representation learning for vision-language-action model. arXiv preprint arXiv:2605.31234 , 2026. 2 [11] Kevin Black, Noah Brown, Danny Driess, Adnan Esmail, Michael Equi, Chelsea Finn, Niccolo Fusai, Lachy Groom, Karol Hausman, Brian Ichter, et al. π0: A vision-language-action flow model for general robot control. arXiv preprint arXiv:2410.24164 , 2024. [12] Simar Kareer, Karl Pertsch, James Darpinian, Judy Hoffman, Danfei Xu, Sergey Levine, Chelsea Finn, and Suraj Nair. 
+
+9Emergence of human to robot transfer in vision-language-action models. arXiv preprint arXiv:2512.22414 , 2025. 3 [13] Yichen Liu, Puzhen Yuan, Xiang Zhu, Yanjiang Guo, and Jianyu Chen. Gala: Geometry-aware latent action modeling for vision-language-action model pretraining across embod-iments. arXiv preprint arXiv:2609.21948 , 2026. [14] Xiaoyu Chen, Hangxing Wei, Pushi Zhang, Chuheng Zhang, Kaixin Wang, Yanjiang Guo, Rushuai Yang, Yucen Wang, Xinquan Xiao, Li Zhao, Jianyu Chen, and Jiang Bian. villa-X: Enhancing latent action modeling in Vision-Language-Action models. In The Fourteenth International Conference on Learning Representations , 2026. 2 [15] Tianyuan Yuan, Zibin Dong, Yicheng Liu, and Hang Zhao. Fast-WAM: Do World Action Models need test-time future imagination? arXiv preprint arXiv:2603.16666 , 2026. 2, 3 [16] Yucheng Hu, Yanjiang Guo, Pengchao Wang, Xiaoyu Chen, Yen-Jen Wang, Jianke Zhang, Koushil Sreenath, Chaochao Lu, and Jianyu Chen. Video prediction policy: A general-ist robot policy with predictive visual representations. arXiv preprint arXiv:2412.14803 , 2024. 3 [17] Yanjiang Guo, Yucheng Hu, Jianke Zhang, Yen-Jen Wang, Xiaoyu Chen, Chaochao Lu, and Jianyu Chen. Prediction with action: Visual policy learning via joint denoising pro-cess. In Advances in Neural Information Processing Systems ,2024. 2 [18] Jianke Zhang, Xiaoyu Chen, Qiuyue Wang, Mingsheng Li, Yanjiang Guo, Yucheng Hu, Jiajun Zhang, Shuai Bai, Junyang Lin, and Jianyu Chen. VLM4VLA: Revisiting Vision-Language-Models in Vision-Language-Action mod-els. arXiv preprint arXiv:2601.03309 , 2026. 3 [19] Yanjiang Guo, Jianke Zhang, Xiaoyu Chen, Xiang Ji, Yen-Jen Wang, Yucheng Hu, and Jianyu Chen. Improving Vision-Language-Action model with online reinforcement learning. In IEEE International Conference on Robotics and Automa-tion , 2025. [20] Yanjiang Guo, Tony Lee, Lucy Xiaoyang Shi, Jianyu Chen, Percy Liang, and Chelsea Finn. VLAW: Iterative co-improvement of Vision-Language-Action policy and world model. arXiv preprint arXiv:2602.12063 , 2026. [21] Suning Huang, Jiaqi Shao, Ke Wang, Qianzhong Chen, Jiankai Sun, Yanjiang Guo, Mac Schwager, and Jeannette Bohg. Breaking lock-in: Preserving steerability under low-data VLA post-training. arXiv preprint arXiv:2604.23121 ,2026. 3 [22] NVIDIA, Johan Bjorck, Fernando Casta˜ neda, Nikita Cher-niadev, Xingye Da, Runyu Ding, Linxi ”Jim” Fan, Yu Fang, Dieter Fox, Fengyuan Hu, Spencer Huang, Joel Jang, Zhenyu Jiang, Jan Kautz, Kaushil Kundalia, Lawrence Lao, Zhiqi Li, Zongyu Lin, Kevin Lin, Guilin Liu, Edith Llon-top, Loic Magne, Ajay Mandlekar, Avnish Narayan, Soroush Nasiriany, Scott Reed, You Liang Tan, Guanzhi Wang, Zu Wang, Jing Wang, Qi Wang, Jiannan Xiang, Yuqi Xie, Yinzhen Xu, Zhenjia Xu, Seonghyeon Ye, Zhiding Yu, Ao Zhang, Hao Zhang, Yizhou Zhao, Ruijie Zheng, and Yuke Zhu. GR00T N1: An open foundation model for generalist humanoid robots. In ArXiv Preprint , 2025. 3 [23] Can Cui, Pengxiang Ding, Wenxuan Song, Shuanghao Bai, Xinyang Tong, Zirui Ge, Runze Suo, Wanqi Zhou, Yang Liu, Bofang Jia, Han Zhao, Siteng Huang, and Donglin Wang. OpenHelix: A short survey, empirical analysis, and open-source dual-system VLA model for robotic manipulation. 
+
+arXiv preprint arXiv:2505.03912 , 2025. 3 [24] Jianke Zhang, Yanjiang Guo, Xiaoyu Chen, Yen-Jen Wang, Yucheng Hu, Chengming Shi, and Jianyu Chen. HiRT: En-hancing robotic control with hierarchical robot transformers. In Proceedings of The 8th Conference on Robot Learning ,pages 933–946. PMLR, 2025. 3 [25] Jianke Zhang, Yanjiang Guo, Yucheng Hu, Xiaoyu Chen, Xiang Zhu, and Jianyu Chen. UP-VLA: A unified under-standing and prediction model for embodied agent. In Pro-ceedings of the 42nd International Conference on Machine Learning , pages 74911–74922, 2025. 3 [26] Yucheng Hu, Jianke Zhang, Yuanfei Luo, Yanjiang Guo, Xiaoyu Chen, Xinshu Sun, Kun Feng, Qingzhou Lu, Sheng Chen, Yangang Zhang, Wei Li, and Jianyu Chen. BagelVLA: Enhancing long-horizon manipulation via inter-leaved Vision-Language-Action generation. arXiv preprint arXiv:2602.09849 , 2026. 3 [27] Yue Liao, Pengfei Zhou, Siyuan Huang, Donglin Yang, Shengcong Chen, Yuxin Jiang, Yue Hu, Jingbin Cai, Si Liu, Jianlan Luo, Liliang Chen, Shuicheng Yan, Maoqing Yao, and Guanghui Ren. Genie Envisioner: A Unified World Foundation Platform for Robotic Manipulation. arXiv preprint arXiv:2508.05635 , 2025. 3 [28] Yuran Wang, Siqiao Huang, Mingleyang Li, Chenhao Zhang, Jiaqi Liang, Weiyang Jin, Yue Chen, Xuemin Chi, Dong-hao Zhou, Qize Yu, Yu-Kai Wang, Yuhan Rui, Shenzhe Yao, Zhen Yuan, Zhenhao Shen, Kefei Zhu, Zijie Zhu, Ning Gao, Xiaowei Chi, Guanqi He, Shanghang Zhang, Hao Dong, Lin Shao, and Hang Zhao. OpenWAM: An open, modular explo-ration towards systematic World-Action model pretraining. 
+
+arXiv preprint arXiv:2609.07398 , 2026. 3 [29] Lin Li, Qihang Zhang, Yiming Luo, Shuai Yang, Ruilin Wang, Fei Han, Mingrui Yu, Zelin Gao, Nan Xue, Xing Zhu, Yujun Shen, and Yinghao Xu. Causal world modeling for robot control. arXiv preprint arXiv:2601.21998 , 2026. 3 [30] StarVLA Community. StarVLA: A lego-like codebase for Vision-Language-Action model developing. arXiv preprint arXiv:2604.05014 , 2026. 3 [31] Chen Wang, Haochen Shi, Weizhuo Wang, Ruohan Zhang, Li Fei-Fei, and Karen Liu. DexCap: Scalable and portable mocap data collection system for dexterous manipulation. In 
+
+Robotics: Science and Systems , 2024. 3 [32] Ruihan Yang, Qinxi Yu, Yecheng Wu, Rui Yan, Borui Li, An-Chieh Cheng, Xueyan Zou, Yunhao Fang, Xuxin Cheng, Ri-Zhao Qiu, Hongxu Yin, Sifei Liu, Song Han, Yao Lu, and Xiaolong Wang. EgoVLA: Learning Vision-Language-Action Models from Egocentric Human Videos. arXiv preprint arXiv:2507.12440 , 2025. 3 [33] Simar Kareer, Dhruv Patel, Ryan Punamiya, Pranay Mathur, Shuo Cheng, Chen Wang, Judy Hoffman, and Danfei Xu. EgoMimic: Scaling Imitation Learning via Egocentric Video. arXiv preprint arXiv:2410.24221 , 2024. 3 [34] Hao Li, Ganlong Zhao, Yufei Liu, Haotian Hou, Guoquan Ye, Tongyan Fang, Chunxiao Liu, Siyuan Huang, Jianbo Liu, 
+
+10 Xiaogang Wang, and Hongsheng Li. ACE-Ego-0: Unifying Egocentric Human and Robotic Data for VLA Pretraining. 
+
+arXiv preprint arXiv:2606.17200 , 2026. 3 [35] Ruijie Zheng, Dantong Niu, Yuqi Xie, Jing Wang, Mengda Xu, Yunfan Jiang, Fernando Casta˜ neda, Fengyuan Hu, You Liang Tan, Letian Fu, Trevor Darrell, Furong Huang, Yuke Zhu, Danfei Xu, and Linxi Fan. EgoScale: Scaling dexterous manipulation with diverse egocentric human data. 
+
+arXiv preprint arXiv:2602.16710 , 2026. 3 [36] Juncheng Ma, Jianxin Bi, Yufan Deng, Xuanran Zhai, Kewei Zhang, Ye Huang, Bo Liang, Shukai Gong, Jiankai Tu, Xi-aotian Tang, Jiaxin Li, Kaiqi Chen, Duomin Wang, Yuqi Wang, Bingyi Kang, Eric Huang, Zhiyang Dou, Zhen Dong, Enze Xie, Wojciech Matusik, Tat-Seng Chua, and Daquan Zhou. HumanScale: Egocentric human video can out-perform real-robot data for embodied pretraining. arXiv preprint arXiv:2606.20521 , 2026. 3 [37] Richard Li, Aditya Prakash, Andrew Wen, Saurabh Gupta, Yilun Du, and Pulkit Agrawal. What Matters When Co-training Robot Manipulation Policies on Everyday Human Videos? arXiv preprint arXiv:2606.06627 , 2026. 3 [38] Di Wu, Dongchen Zheng, Junhe Sheng, Zhongxing Wei, Songxin Zhang, Zejian Xie, Xiaoquan Sun, Junyang Zheng, Zhuoyang Song, Jiaxing Zhang, et al. Atomego: Exploring ego-robot integration for embodied foundation model pre-training. arXiv preprint arXiv:2609.21461 , 2026. [39] Chubin Zhang, Changyuan Wang, Yirui Wang, Ao Li, Shilin Ma, Yue Su, Cai Zhou, Xiuwei Xu, Tianle Zhang, and Yansong Tang. Egoforesight: Effectively scaling pol-icy learning with noisy egocentric actions. arXiv preprint arXiv:2610.31845 , 2026. 3 [40] Juncheng Ma, Jiaxin Li, Jiankai Tu, Bo Liang, Guodong Lv, Yufan Deng, Junzhe Tang, Liangzhu Yang, Chen Bian, Shukai Gong, Ye Huang, Yintianrun Zhang, Zicong Cao, Baohao Zhu, Jianxin Bi, Tengfei Yan, Yinyuan Zhang, Kewei Zhang, Xinglong Chen, Kaiqi Chen, Duomin Wang, Xiaotian Tang, Liang Tan, Li Li, Yuan Xu, Haosen Yang, Yuqi Wang, Jingfei Xia, Songyan Huang, Zhiyang Dou, Zhen Dong, Enze Xie, Wojciech Matusik, Tat-Seng Chua, and Daquan Zhou. Open-HumanWAM: An open recipe for scaling human and robot experience for embodied founda-tion models. arXiv preprint arXiv:2611.06817 , 2026. 3 [41] Renhang Liu, Wenzhi Zhao, Zhuo Yang, Liliang Chen, Pengfei Zhou, Shengcong Chen, Guanghui Ren, Youlun Peng, Rongjun Jin, Nan Wang, Sukai Wang, Xindong He, Jinyuan Feng, Ziyu Xiong, Linqing Zhong, Yifei Wei, Feng Han, Long Zhang, Da Huang, Nanshu Zhao, Chenghao Yin, Mo Wu, Zhaodong Yan, Kongtao Hu, Yuxiang Yan, Aogeli-jiang Niyazi, Yu Fang, Jia Zeng, Lizhu Meng, Daizhen Lv, Haoyu Cao, Zhiwen Hou, Lianjin Ye, Yuehan Niu, Zhikai Cai, Xuan Hu, Hui Min, Xiongfeng Cai, Yue Liao, Jing Wu, Soujanya Poria, Ye Li, Sanping Zhou, Maoqing Yao, and AgiBot Research Team. GE-Act 2.0: Pretraining and Scal-ing a World-Action Model for Robotic Manipulation. arXiv preprint arXiv:2609.05588 , 2026. 3 [42] Baoyu Li, Xinchen Yin, Mengying Lin, Yixin Zhang, and Danfei Xu. EgoWAM: World action models beyond pix-els with in-the-wild egocentric human data. arXiv preprint arXiv:2607.08436 , 2026. 3 [43] Zhihao Sun, Liu Liu, Xinjiang Wang, Haoyi Jiang, Wei Feng, Huiqiang Zhang, Xiaosong Jia, Zhizhong Su, and Zux-uan Wu. Ego4WAM: What Matters When Scaling Ego-centric Human Data for Robot Learning? arXiv preprint arXiv:2609.40341 , 2026. 3 [44] Yi Zhou, Connelly Barnes, Jingwan Lu, Jimei Yang, and Hao Li. On the continuity of rotation representations in neu-ral networks. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pages 5745–5753, 2019. 3 [45] Yunze Liu, Yun Liu, Che Jiang, Kangbo Lyu, Weikang Wan, Hao Shen, Boqiang Liang, Zhoujie Fu, He Wang, and Li Yi. HOI4D: A 4d egocentric dataset for category-level human-object interaction. In Proceedings of the IEEE/CVF Confer-ence on Computer Vision and Pattern Recognition (CVPR) ,pages 21013–21022, 2022. 4 [46] Prithviraj Banerjee, Sindi Shkodrani, Pierre Moulon, Shreyas Hampali, Fan Zhang, Jade Fountain, Edward Miller, Selen Basol, Richard Newcombe, Robert Wang, Jakob Julian Engel, and Tomas Hodan. Introducing HOT3D: An egocen-tric dataset for 3d hand and object tracking, 2024. 4 [47] Kristen Grauman, Andrew Westbury, Eugene Byrne, et al. Ego4D: Around the world in 3,000 hours of egocentric video. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pages 18995–19012, 2022. 4[48] Dima Damen, Hazel Doughty, Giovanni Maria Farinella, Sanja Fidler, Antonino Furnari, Evangelos Kazakos, Da-vide Moltisanti, Jonathan Munro, Toby Perrett, Will Price, and Michael Wray. The EPIC-KITCHENS dataset: Collec-tion, challenges and baselines. IEEE Transactions on Pat-tern Analysis and Machine Intelligence , 43(11):4125–4141, 2021. 4 [49] Raghav Goyal, Samira Ebrahimi Kahou, Vincent Michal-ski, Joanna Materzy´ nska, Susanne Westphal, Heuna Kim, Valentin Haenel, Ingo Freund, Peter Yianilos, Moritz Mueller-Freitag, Florian Hoppe, Christian Thurau, Ingo Bax, and Roland Memisevic. The “something something” video database for learning and evaluating visual common sense. In Proceedings of the IEEE International Conference on Computer Vision , pages 5842–5850, 2017. 4 [50] Soroush Nasiriany, Abhiram Maddukuri, Lance Zhang, Adeet Parikh, Aaron Lo, Abhishek Joshi, Ajay Mandlekar, and Yuke Zhu. RoboCasa: Large-scale simulation of every-day tasks for generalist robots, 2024. 4 [51] Shalfun Li, Victor Yao, Charles Yang, Truth Qu, Regis Cheng, Ryan Yu, Howard Lu, Newton Von, Vincent Chen, Yohann Tang, Maeve Zhang, Ellie Ma, Gody Li, Starrick Liu, Sage Yang, Lorien Shu, J. W. Gao, Ethan Chen, Colin Ye, Yu Sun, Elise Mon, PS Zhang, Neo Li, Lily Li, James Wang, Ping Yang, Chris Pan, Lucy Liang, Hang Su, Roy Gan, Hao Wang, and Qian Wang. WALL-WM: Carving world action modeling at the event joints. arXiv preprint arXiv:2606.01955 , 2026. 6 
+
+11

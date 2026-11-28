@@ -24,6 +24,8 @@ motivation: 机器人操作策略泛化差，数据规模与泛化能力之间�
 method: 在大量环境、物体与演示数量上系统采集模仿学习数据，开展数据缩放实证研究。
 result: 实验揭示策略泛化性能随数据规模呈稳定规律增长，可支撑零样本跨物体部署。
 conclusion: 数据缩放定律为机器人数据采集规模与数据集构建提供了定量依据。
+paper_media_checked: true
+reading_section: deep
 ---
 
 ## 摘要

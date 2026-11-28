@@ -22,6 +22,8 @@ motivation: 具身操作需要大规模高质量数据集，但现有采集流�
 method: 提出基于扩散的框架，从文本指令生成动态操作场景，分解为静态场景合成与动作轨迹生成两阶段并做场景精炼。
 result: 方法实现细粒度控制与多样化生成，提升了场景的真实性与物理可行性。
 conclusion: 该框架为具身AI提供了可扩展的动态操作场景与轨迹数据生成方案。
+paper_media_checked: true
+reading_section: deep
 ---
 
 ## 摘要

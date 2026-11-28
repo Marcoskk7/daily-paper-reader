@@ -24,6 +24,8 @@ motivation: 机器人操作缺乏可解释的具身空间建模与可扩展的�
 method: 用分块自回归视频扩散预测未来具身空间，并以生成建模结合4D高斯泼溅构建数据引擎。
 result: 形成自增强数据回路，缩小仿真到现实差距，并可将4D表示转为可执行动作。
 conclusion: 为机器人操作提供生成式世界建模与机器人数据生成的统一框架。
+paper_media_checked: true
+reading_section: deep
 ---
 
 ## 摘要

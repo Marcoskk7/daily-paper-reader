@@ -21,6 +21,8 @@ motivation: 机器人或游戏中指令-轨迹配对数据有限，但存在大�
 method: 在半监督设置下从游玩轨迹中提取带标签片段，提出方法处理片段长度变化以增强小规模标注数据。
 result: 增强后的数据提升下游模仿学习指令跟随策略性能。
 conclusion: 轨迹分割数据增强可缓解指令跟随策略的数据稀缺问题。
+paper_media_checked: true
+reading_section: deep
 ---
 
 ## 摘要

@@ -1,0 +1,2668 @@
+PRISM: Personalized Robotic Dataset Generation via
+Image-based Scene and Motion Synthesis
+Dogyu Ko∗, Haneul Kim∗, Chanyoung Yeo∗, Dowoon Lee, Taeho Park, Hyoseok Hwang†
+Kyung Hee University
+{kodogyu, sky9893, ducksdud08, pauldoun, katehoya, hyoseok}@khu.ac.kr
+∗Equal Contribution †Corresponding Author
+Figure 1: PRISM generates personalized robotic datasets from a single image and a task instruction
+of the target environment. Scenes and trajectories are synthesized while preserving semantic and
+geometric structure, and datasets are constructed through structured randomization.
+Abstract: Recent advances in large-scale pretrained vision-language-action mod-
+els have improved robot policy learning, but directly deploying such policies
+in user-specific environments remains challenging due to limited generalization,
+which inevitably requires collecting a dataset tailored to the target environment.
+Teleoperation yields well-aligned data but is costly and difficult to scale, whereas
+simulation scales easily but struggles to resemble the target environment and gen-
+erate task-specific trajectories. To meet both simultaneously, we propose PRISM,
+an end-to-end pipeline that generates personalized robotic datasets from a single
+image and a natural-language instruction. PRISM constructs digital cousin scenes
+that are semantically and geometrically aligned with the user environment yet di-
+verse at the instance level, and synthesizes executable demonstrations without hu-
+man teleoperation. Extensive experiments show that policies trained on PRISM-
+generated datasets outperform those trained on baseline-generated datasets on
+LIBERO and LIBERO-Plus, achieve up to 100% success rate on three real-world
+manipulation tasks, and maintain stronger performance when evaluated in envi-
+ronments that differ from those seen during training.
+Keywords: Robotic data generation, Sim-to-Real transfer, VLA
+arXiv:2607.04880v1  [cs.RO]  6 Jul 2026
+
+
+1
+Introduction
+Vision-Language-Action (VLA) models [1, 2, 3] have rapidly emerged as a leading paradigm for
+general-purpose robotic manipulation, adapting large vision-language foundation models to predict
+robot actions directly from images and natural-language instructions. Trained jointly on web-scale
+vision-language data and robot demonstrations across many robots, tasks, and environments [4, 5],
+modern VLAs acquire broad zero-shot competence over unseen objects, scenes, and instructions.
+Their success suggests a promising path toward general-purpose robotic manipulation.
+Yet this broad competence does not translate to a user’s deployment environment, where the perfor-
+mance of a pretrained VLA often degrades sharply on tasks it would otherwise handle reliably. The
+cause is structural, since a VLA’s competence is bounded above by the empirical distribution from
+which its training trajectories were drawn, and that distribution rarely covers any specific user’s en-
+vironment densely enough for reliable execution [6]. Closing this gap therefore requires fine-tuning
+on data tailored to the target environment, and recent studies show that the resulting policy’s qual-
+ity is governed mostly by how closely the training data match the deployment target [6, 7, 8]. The
+central question is therefore how to obtain such target-aligned data without prohibitive human effort.
+Existing approaches to acquiring target-aligned data fall into three families. Teleoperation in the
+target environment, by direct robot control [4, 5] or with specialized hardware [9], yields data that
+faithfully reflect the target environment, achieving structural alignment with task supervision, since
+they are gathered by a human who performs the task in the deployment scene itself. Simulation-
+based approaches sidestep the cost of physical data collection and split into two further families. One
+line of work uses LLMs or VLMs to compose tasks and scenes from a large 3D asset library [10, 11,
+12, 13, 14], automatically producing large quantities of diverse training data with minimal human
+effort. Another rebuilds a single specific target environment from sensor data such as RGB-D video,
+most notably the digital twin paradigm [15], producing a simulator that mirrors the actual target
+deployment scene and supports policy training within it.
+Despite their progress, each family falls short in a different way. Teleoperation aligns with the target
+but is hard to scale, being costly and labor-intensive. Synthesizing scenes with LLMs or VLMs
+scales freely but draws scenes from a target-agnostic distribution, so alignment to a specific user
+environment is lost. Reconstructing the target as a digital twin restores alignment but collapses
+the distribution to a single instance, eliminating the variation needed to generalize beyond that ex-
+act configuration. Thus, existing simulation-based approaches provide either target alignment or
+instance-level diversity, but not both. A personalized dataset, however, must preserve the target
+structure while varying scene instances. We therefore frame personalized dataset generation not as
+collecting more perfectly target-aligned data, but as constructing a target-conditioned distribution
+of scenes that share the target’s structure, including object categories and spatial relations, while
+varying at the instance level and paired with task-completing demonstrations at sufficient scale.
+In this work, we propose PRISM, an end-to-end pipeline that instantiates this principle from a single
+RGB-D image of the target environment and a task instruction. From the image, PRISM extracts
+object categories and geometry, retrieves semantically and visually matched assets from a large 3D
+asset library, and composes digital cousin scenes that preserve the target’s categories and spatial
+relations while sampling alternative instances per category. It then parses the instruction and synthe-
+sizes executable demonstrations, eliminating human teleoperation. PRISM incorporates two design
+choices that improve dataset quality and efficiency. It selects grasps that induce low-complexity
+motions, producing demonstrations that are easy to imitate rather than merely kinematically valid.
+Moreover, it applies visual randomization while keeping each trajectory fixed, making data genera-
+tion more efficient and encouraging the policy to learn task motions invariant to visual appearance.
+Our contributions are as follows: (1) We propose PRISM, an end-to-end pipeline that generates per-
+sonalized robotic datasets from a single RGB-D image and a natural-language instruction; (2) we
+introduce a motion-aware grasp selection strategy that yields natural, reliably executable demonstra-
+tions and improves task success; and (3) a trajectory-preserving visual randomization scheme that
+improves data efficiency and encourages appearance-invariant policies.
+2
+
+
+2
+Related Work
+2.1
+Vision-Language-Action Models for Robot Manipulation
+Imitation learning has become the dominant approach to robot manipulation, where behavior cloning
+maps observations directly to actions, and diffusion-based policies [16, 17] model multimodal action
+distributions for more complex tasks. Building on this paradigm, Vision-Language-Action (VLA)
+models [1, 2, 3, 18] adapt large vision-language foundation models to predict robot actions directly
+from images and natural-language instructions. Trained jointly on web-scale vision-language data
+and large-scale robot demonstrations spanning many robots, tasks, and environments [4, 5, 19, 20],
+VLAs acquire broad zero-shot competence and have become the default starting point for down-
+stream manipulation policies.
+Since collecting such demonstrations by teleoperation is costly,
+PRISM procedurally generates physically plausible demonstrations within a user-specific simula-
+tion environment, scalably expanding the data needed to adapt a VLA to its target environment.
+2.2
+Scene Generation for Robot Simulation
+Simulation offers a scalable alternative to real-world teleoperation for collecting manipulation data,
+and a body of work focuses on automatically constructing the simulated scene. URDFormer [21]
+reconstructs articulated scene structures directly from images. ACDC [22] first proposes the digital
+cousin concept and composes such scenes from a single real reference image, preserving the refer-
+ence’s high-level structure while substituting alternative asset instances, and GAIA [23] augments
+the scene with the objects needed to make the task instruction executable within it. Another group
+of research generates scenes as one stage of a larger pipeline for producing robot training data or
+interactive environments. RoboGen [10] and GenSim2 [12] prompt an LLM to propose a manip-
+ulation task and then compose the corresponding scene by selecting and arranging the objects the
+task requires. Gen2Sim [24] lifts objects from a single image into simulation-ready 3D assets and
+assembles them into an interactive scene. The resulting scenes, however, are drawn from a generic
+distribution and do not reflect a specific real-world target environment.
+2.3
+Simulation-Based Demonstration Generation
+Recent works utilize foundation models to synthesize tasks and demonstrations, prompting LLMs
+to propose tasks and generate the supervision needed to solve them [10, 11, 12, 25], guiding long-
+horizon task-and-motion planning with commonsense priors [26], or replacing physical simulation
+with VLM-driven video world models [27]. Another line reconstructs the deployment scene as a
+digital twin, following the Real-to-Sim-to-Real paradigm to rebuild the target environment from
+sensor data for policy training [13, 14, 15], or scaling a small set of seed demonstrations to many
+configurations within a given scene [28, 29, 30, 31]. In contrast, PRISM generates digital cousin
+scenes from a single image and synthesizes demonstrations for executing the task instruction.
+3
+Methodology
+PRISM is an end-to-end pipeline that generates robotic datasets from a single image and a natural-
+language instruction. The pipeline consists of three stages. First, Section 3.1 presents Scene Gener-
+ation, which reconstructs a virtual scene and places task-relevant objects using VLM-based reason-
+ing. Second, Section 3.2 describes Demonstration Generation, where the instruction is converted
+into a symbolic plan (PDDL) and synthesized into a collision-free trajectory via task-and-motion
+planning (TAMP). Finally, Section 3.3 introduces Dataset Construction, which applies domain
+randomization and success validation to build a diverse dataset for robust policy learning.
+3.1
+Scene Generation
+Inspired by GAIA [23], we construct a robot-interactable simulation scene that is structurally and
+semantically aligned with a user’s real-world environment. Given an environment image and task
+3
+
+
+Figure 2: Overview of PRISM framework.
+instruction, PRISM extracts object-level information, retrieves aligned 3D assets, and builds a task-
+aware simulation scene for robot execution by integrating scene geometry, assets, and task context.
+Object Detection and Segmentation. Given the input image I, we extract instance masks, a depth
+map, and camera intrinsic parameters. For instance mask extraction, we first infer a set of object
+names O = {o1, . . . , oN} present in the scene using a vision-language model (VLM). Given these
+object names, we apply Grounded-SAM [32] to obtain an instance-level segmentation mask for
+each object. If RGB-D observations and camera intrinsics are available, we directly use the provided
+depth maps and intrinsics. Otherwise, when only a single RGB image is given, we estimate the depth
+map and camera intrinsics using Depth Anything v2 [33] and Perspective Fields [34], respectively.
+Object Retrieval.
+We retrieve candidate assets Ci for each detected object oi from a large-scale
+3D asset library [35] through a two-stage process. First, at the category level, we identify the top-
+n categories whose CLIP embeddings are closest to oi. Second, at the instance level within each
+category, we retrieve the top-m nearest-neighbor assets by comparing the segmented image of oi
+with rendered images of 3D assets in the DINOv2 [36] embedding space. We then prompt a VLM
+with the retrieved renderings to select the top-k assets (k ≤m) most visually similar to oi, yielding
+the set of candidate assets Ci = {a(1)
+i , . . . , a(k)
+i
+}. Applying this procedure to all detected objects
+produces {Ci}N
+i=1, which are subsequently used in scene construction.
+Scene Construction. Finally, we integrate the extracted scene information and the retrieved candi-
+date sets {Ci}N
+i=1 to construct a robot-interactable simulation environment. For each detected object
+oi, we reconstruct its point cloud from the depth map and segmentation mask to estimate its location,
+and place a randomly sampled asset a(j)
+i , j ∈{1, . . . , k} at the estimated location. Optionally, given
+the task instruction, a VLM can infer additional task-relevant objects that may be missing from the
+scene and place them at appropriate locations. The environment can also be augmented with distrac-
+tor objects, walls, and floor surfaces, increasing scene-level diversity while reflecting the structure
+and appearance of the user environment.
+3.2
+Demonstration Generation
+Inspired by VLM-TAMP [26], this step converts a natural language task instruction into a sequence
+of actions using a VLM, and then uses task-and-motion planning to generate executable robot tra-
+jectories from the predicted action sequence. First, geometric randomization is applied to diversify
+the initial scene configuration. A VLM then decomposes the task instruction into an action sequence
+using the object-annotated scene image and detected object list. Finally, task-and-motion planning
+4
+
+
+generates physically feasible robot trajectories, including grasp poses and joint motion paths, based
+on the predicted action sequence.
+Randomized Scene Initialization. Prior to demonstration generation, we randomize the generated
+scene to prevent demonstrations from being specialized to a single configuration. Specifically, object
+positions are slightly perturbed, the robot’s initial joint configuration is randomly shifted around a
+nominal pose, and optionally object scales are independently varied along each axis. This enables
+PRISM to generate demonstrations under diverse object layouts, robot starting states, and shape
+variations even for the same task instruction.
+Instruction Parsing. To enable a robot to execute a task specified in natural language, the instruc-
+tion must first be translated into a sequence of actions amenable to planning and execution. We
+adopt a two-phase querying scheme to translate the natural-language instruction ℓinto a sequence
+of primitive actions. In the first phase, we prompt a VLM with ℓ, an environment image annotated
+with object bounding boxes, and the list of detected objects O. The VLM is then asked to produce
+a sequence of actions in natural language, ˆπeng. In the second phase, the VLM translates ˆπeng into
+a partially grounded action sequence ˆπ = {ˆa1, . . . , ˆaK}, where each ˆak is drawn from a predefined
+set of primitive actions Aprim (e.g., pick(·), place(·, ·)).
+Trajectory Generation.
+Given the plan skeleton ˆπ produced by the VLM, we employ a TAMP
+framework [37] to synthesize an executable robot trajectory τ. A TAMP problem is formulated as
+⟨O, I, ˆπ⟩, where O denotes the objects in the scene, I is the current state, and ˆπ is the plan skeleton
+to be refined. For each partially grounded action ˆak, the planner searches for continuous parameters
+such as grasp poses, robot configurations, and collision-free motion paths, while jointly considering
+the robot’s current state and the spatial arrangement of objects.
+Motion-Aware Grasp Selection. For manipulation actions, the TAMP planner must select a grasp
+pose before solving for the arm motion trajectory. Instead of using a randomly sampled grasp,
+PRISM ranks candidate grasps according to their alignment with a set of canonical end-effector
+orientations Rc ⊂SO(3), defined relative to the robot base to correspond to natural front-facing
+approach directions. For each candidate grasp with orientation Rg produced for the target object,
+we transform both Rg and the canonical orientations into the world frame and measure the deviation
+of Rg from a canonical orientation Rc ∈Rc, which is the minimal rotation angle needed to align
+the two orientations. Candidates with the smallest alignment error are prioritized and forwarded to
+the TAMP planner for inverse kinematics and collision-free motion planning. This motion-aware
+grasp selection guides the planner toward smoother and more consistent arm motions, improving
+demonstration quality for downstream policy learning.
+3.3
+Dataset Construction
+Based on the executable trajectories generated in Section 3.2, we construct a dataset for policy
+learning by replaying these trajectories in simulation. This stage aims to transform a limited set of
+executable trajectories into a visually diverse dataset that supports robust policy learning. To this
+end, we augment the replay process with visual randomization, allowing each trajectory to generate
+multiple visually distinct observations while preserving identical underlying robot motions.
+Trajectory-Preserving Visual Randomization. Conventional randomization approaches apply a
+different random configuration to each trajectory, which may cause the policy to memorize spe-
+cific trajectory–visual condition pairings rather than learning to generalize across visual variations.
+In contrast, our strategy keeps the action trajectory and all physical states fixed, and replays each
+demonstration multiple times while varying only visual factors such as lighting and background
+textures. By exposing the policy to visually diverse observations that share identical task-relevant
+content, this scheme encourages it to focus on the state and action information essential to the task
+while remaining invariant to task-irrelevant visual factors.
+Data Collection. Using the visually randomized environments, we replay the executable trajecto-
+ries generated during the demonstration generation stage to collect the dataset. During each replay,
+we record the robot’s observations, executed actions, and task success signals at each timestep.
+5
+
+
+Real Scene
+Ours
+RoboTwin 2.0
+X-Sim
+Lift cup
+Box into basket
+Stack bowls
+Figure 3: Qualitative results of the datasets generated by each method on real-to-sim-to-real tasks.
+Put milk in basket
+Put wine bottle on cabinet
+In-Domain
+LIBERO
+LIBERO-Plus
+In-Domain
+LIBERO
+LIBERO-Plus
+π0.5
+RoboTwin 2.0
+74.0
+14.0
+21.9
+76.0
+16.0
+3.3
+X-Sim
+96.0
+48.0
+35.8
+94.0
+82.0
+54.5
+Ours
+72.0
+98.0
+67.6
+98.0
+98.0
+52.0
+DP
+RoboTwin 2.0
+84.0
+2.0
+33.7
+78.0
+34.0
+27.2
+X-Sim
+84.0
+80.0
+2.8
+40.0
+44.0
+0.6
+Ours
+95.0
+94.0
+35.6
+100.0
+56.0
+28.8
+Table 1: Task success rate on the sim-to-sim experiment.
+Leveraging the flexibility of simulation, we can place arbitrary sensors at desired locations, includ-
+ing rich sensory information in the dataset. After the data collection process, we filter the dataset to
+retain only successful demonstrations, which are then used for policy learning.
+4
+Experiments
+We conducted experiments using PRISM to address the following research questions. Q1) Does
+the generated dataset effectively contribute to improving the robot’s task success rate? Q2) Does
+the dataset enhance the generalization performance of the robotic policy model by incorporating
+environmental variations? Q3) Is the generated dataset applicable to real-world environments? Q4)
+How efficient is the PRISM pipeline in terms of data generation?
+4.1
+Sim-to-Sim Experiment
+To address Q1 and Q2, we trained policies on datasets generated by RoboTwin 2.0 [14], X-Sim [15],
+and PRISM to measure task success rates across in-domain and out-of-domain simulation settings.
+For each method, we generated 400 trajectories per task and used them to fine-tune π0.5 [3] and
+train Diffusion Policy [38] from scratch. The In-Domain setting evaluates each method in its native
+simulator, and the out-of-domain setting evaluates the same policies on two external benchmarks
+rendered in a different simulator, isolating cross-simulator transfer. LIBERO [39] serves as the base
+out-of-domain benchmark, and LIBERO-Plus [40] further evaluates policies over a substantially
+broader set of environments with variations in lighting, background, noise, and layout to rigorously
+stress generalization. Additional details are provided in the supplementary material.
+As shown in Table 1, policies trained on PRISM-generated datasets achieved strong performance
+across out-of-domain settings and outperformed baselines in most cases. Moreover, in most settings
+PRISM exhibits the smallest performance drop from In-Domain to LIBERO. We attribute this to
+6
+
+
+PRISM’s use of structurally and semantically analogous environments instead of exact digital twins.
+This design choice increases diversity during data generation. This trend holds for both π0.5 fine-
+tuning and Diffusion Policy training.
+4.2
+Real-to-Sim-to-Real Experiment
+Figure 4: Task success rate of the real-to-sim-to-real exper-
+iments.
+Quantitative Results.
+To address
+Q3, we considered three real-world
+manipulation tasks and generated a
+dedicated dataset for each task. Us-
+ing these datasets, we fine-tuned π0.5
+and evaluated the resulting policies
+in real-world settings. For each task,
+the trained policy was evaluated over
+10 independent trials, and success
+rates were computed accordingly. As
+shown in Figure 4, policies trained
+on PRISM-generated datasets consis-
+tently outperformed those trained with baseline methods. These results demonstrate that PRISM
+generates effective training data while preserving the structure of the target environments.
+Qualitative Results.
+Figure 3 visualizes representative samples from the datasets generated by
+each method in our real-to-sim-to-real experiments. For the baselines, we generated a 3D object
+from each image, scaled it to match the real object’s dimensions, and positioned it in the simulation
+according to measurements of each object’s real-world location. In contrast, PRISM requires no
+human intervention in determining object categories, sizes, or spatial relationships. Despite this, as
+shown in the figure, the PRISM-generated datasets remain semantically aligned with the real scenes.
+4.3
+Effectiveness of Digital Cousin
+Target
+Environment
+Variant
+Environment
+PRISM-Twin
+100.0
+30.0
+PRISM-Cousin
+80.0
+80.0
+Table 2: Success rate of policies trained on
+datasets from PRISM-Twin and PRISM-Cousin
+To assess the effect of instance-level diversity, we
+fine-tuned π0.5 on two datasets generated by the
+PRISM pipeline. The first comes from a modified
+version that uses a digital twin scene of the tar-
+get environment (PRISM-Twin), and the second
+comes from the unmodified version, which uses
+a digital cousin scene (PRISM-Cousin). For the
+Box into basket task, success rates were measured
+over 10 trials in the target environment and over 5 trials in each variant environment with different
+objects and background appearances. As shown in Table 2, PRISM-Twin achieves a higher success
+rate in the target environment but degrades sharply in the variant environments, where the objects
+and background are changed. In contrast, PRISM-Cousin maintains a consistent success rate across
+both the target and variant environments. This indicates that digital cousin scenes preserve enough
+fidelity while introducing enough diversity to avoid overfitting to a single scene instance.
+4.4
+Ablation Study of Motion-Aware Grasp Selection
+Random
+Grasp Sampling
+Motion-Aware
+Grasp Selection
+π0.5
+56.0
+98.0
+DP
+52.0
+56.0
+Table 3: Task success rate when motion-
+aware grasp selection is applied or not.
+To verify whether motion-aware grasp selection
+actually contributes to performance improvement,
+we fine-tuned and trained policy models on two
+datasets, one using random grasp sampling and
+the other using motion-aware grasp selection. For
+the dataset without motion-aware grasp selection,
+we generated each demonstration trajectory by ran-
+domly sampling a grasp pose from the available
+grasp candidates. As shown in Table 3, applying our motion-aware grasp selection improves task
+success rate over the random sampling baseline for both π0.5 and Diffusion Policy. By selecting
+7
+
+
+Figure 5: Ablation on the number of randomiza-
+tions per demonstration.
+Figure 6: Task success rate of generated demon-
+strations.
+grasps aligned with canonical approach directions, it yields arm motions that are easier to imitate,
+and the gain across both policies shows that the benefit is not tied to a particular learning paradigm.
+4.5
+Effect of Trajectory-Preserving Visual Randomization
+We conducted an experiment to verify the effectiveness of applying visual randomization while pre-
+serving the trajectory during data collection. Using 40 demonstration trajectories, we evaluated this
+approach by varying the number of randomizations applied per trajectory across 1, 5, and 10. As
+shown in Figure 5, applying multiple randomizations to a single trajectory leads to better perfor-
+mance. In addition, the figure plots the generation time per data sample, normalized to the case
+of one randomization per trajectory. Because PRISM is structurally designed to first generate a
+demonstration trajectory and then produce the dataset from it, using more than one randomization
+per trajectory reuses the same trajectory and saves the time needed to generate new demonstration
+trajectories, producing a high-quality dataset at a lower generation cost per sample.
+4.6
+Pipeline Efficiency
+To answer Q4, we evaluated the efficiency of each method in generating successful task demon-
+strations. For each method, 400 successful dataset instances were collected, and the success rate
+was computed as the number of successful generations divided by the total number of generation
+attempts. Unlike RoboTwin 2.0 and X-Sim, which require repeated trajectory generation or RL roll-
+outs, PRISM generates a small set of successful demonstrations once and reuses them under visual
+randomization to construct the dataset. We therefore measured the success rate at the demonstra-
+tion generation stage, where successful demonstrations are reliably converted into dataset instances.
+Further details are provided in the supplementary material.
+5
+Conclusion
+We present PRISM, an end-to-end pipeline that generates personalized robotic datasets from a sin-
+gle image of a target environment and a natural-language instruction. By constructing digital cousin
+scenes, PRISM preserves the semantic and geometric structure of the user environment while intro-
+ducing controlled instance-level diversity, and it synthesizes executable demonstrations without hu-
+man teleoperation. Further, motion-aware grasp selection makes the generated demonstrations eas-
+ier to imitate and trajectory-preserving visual randomization enables the pipeline to generate high-
+quality datasets efficiently. Extensive experiments show that policies trained on PRISM-generated
+datasets achieve a higher task success rate and stronger robustness to unseen variations.
+6
+Limitations
+While PRISM demonstrates effective personalized dataset generation, it has several limitations that
+point to directions for future work. It is currently limited to the Franka robot arm and to rigid objects,
+leaving extensions to broader embodiments and to deformable objects such as cloth, ropes, or food
+items for future work. Moreover, since PRISM reconstructs the scene from a single image, heavy
+8
+
+
+occlusion can lead to inaccurate reconstruction and degraded demonstration generation. We refer
+the reader to the supplementary material for more detailed analysis.
+9
+
+
+References
+[1] M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair, R. Rafailov, E. P. Foster,
+P. R. Sanketi, Q. Vuong, T. Kollar, B. Burchfiel, R. Tedrake, D. Sadigh, S. Levine, P. Liang, and
+C. Finn. OpenVLA: An open-source vision-language-action model. In 8th Annual Conference
+on Robot Learning, 2024.
+[2] Octo Model Team, D. Ghosh, H. Walke, K. Pertsch, K. Black, O. Mees, S. Dasari, J. Hejna,
+C. Xu, J. Luo, T. Kreiman, Y. Tan, L. Y. Chen, P. Sanketi, Q. Vuong, T. Xiao, D. Sadigh,
+C. Finn, and S. Levine. Octo: An open-source generalist robot policy. In Proceedings of
+Robotics: Science and Systems, Delft, Netherlands, 2024.
+[3] K. Black, N. Brown, J. Darpinian, K. Dhabalia, D. Driess, A. Esmail, M. R. Equi, C. Finn,
+N. Fusai, M. Y. Galliker, D. Ghosh, L. Groom, K. Hausman, B. Ichter, S. Jakubczak, T. Jones,
+L. Ke, D. LeBlanc, S. Levine, A. Li-Bell, M. Mothukuri, S. Nair, K. Pertsch, A. Z. Ren, L. X.
+Shi, L. Smith, J. T. Springenberg, K. Stachowicz, J. Tanner, Q. Vuong, H. Walke, A. Walling,
+H. Wang, L. Yu, and U. Zhilinsky. $\pi {0.5}$: a vision-language-action model with open-
+world generalization. In 9th Annual Conference on Robot Learning, 2025. URL https:
+//openreview.net/forum?id=vlhoswksBO.
+[4] A. O’Neill, A. Rehman, A. Maddukuri, A. Gupta, A. Padalkar, A. Lee, A. Pooley, A. Gupta,
+A. Mandlekar, A. Jain, et al. Open x-embodiment: Robotic learning datasets and rt-x models:
+Open x-embodiment collaboration 0. In 2024 IEEE Int. Conf. on Robotics and Automation
+(ICRA), pages 6892–6903. IEEE, 2024.
+[5] A. Khazatsky, K. Pertsch, S. Nair, A. Balakrishna, S. Dasari, S. Karamcheti, S. Nasiriany,
+M. K. Srirama, L. Y. Chen, K. Ellis, P. D. Fagan, J. Hejna, M. Itkina, M. Lepert, Y. J. Ma,
+P. T. Miller, J. Wu, S. Belkhale, S. Dass, H. Ha, A. Jain, A. Lee, Y. Lee, M. Memmel, S. Park,
+I. Radosavovic, K. Wang, A. Zhan, K. Black, C. Chi, K. B. Hatch, S. Lin, J. Lu, J. Mer-
+cat, A. Rehman, P. R. Sanketi, A. Sharma, C. Simpson, Q. Vuong, H. R. Walke, B. Wulfe,
+T. Xiao, J. H. Yang, A. Yavary, T. Z. Zhao, C. Agia, R. Baijal, M. G. Castro, D. Chen, Q. Chen,
+T. Chung, J. Drake, E. P. Foster, J. Gao, D. A. Herrera, M. Heo, K. Hsu, J. Hu, D. Jack-
+son, C. Le, Y. Li, X. Lin, Z. Ma, A. Maddukuri, S. Mirchandani, D. Morton, T. K. Nguyen,
+A. O’Neill, R. Scalise, D. Seale, V. Son, S. Tian, E. Tran, A. E. Wang, Y. Wu, A. Xie, J. Yang,
+P. Yin, Y. Zhang, O. Bastani, G. Berseth, J. Bohg, K. Goldberg, A. Gupta, A. Gupta, D. Ja-
+yaraman, J. J. Lim, J. Malik, R. Mart´ın-Mart´ın, S. Ramamoorthy, D. Sadigh, S. Song, J. Wu,
+M. C. Yip, Y. Zhu, T. Kollar, S. Levine, and C. Finn. DROID: A large-scale in-the-wild robot
+manipulation dataset. In Proceedings of Robotics: Science and Systems, Delft, Netherlands,
+2024. URL https://openreview.net/forum?id=Ml2pTYLNLi.
+[6] B. Zitkovich, T. Yu, S. Xu, P. Xu, T. Xiao, F. Xia, J. Wu, P. Wohlhart, S. Welker, A. Wahid,
+Q. Vuong, V. Vanhoucke, H. Tran, R. Soricut, A. Singh, J. Singh, P. Sermanet, P. R. Sanketi,
+G. Salazar, M. S. Ryoo, K. Reymann, K. Rao, K. Pertsch, I. Mordatch, H. Michalewski, Y. Lu,
+S. Levine, L. Lee, T.-W. E. Lee, I. Leal, Y. Kuang, D. Kalashnikov, R. Julian, N. J. Joshi,
+A. Irpan, brian ichter, J. Hsu, A. Herzog, K. Hausman, K. Gopalakrishnan, C. Fu, P. Florence,
+C. Finn, K. A. Dubey, D. Driess, T. Ding, K. M. Choromanski, X. Chen, Y. Chebotar, J. Car-
+bajal, N. Brown, A. Brohan, M. G. Arenas, and K. Han. RT-2: Vision-language-action models
+transfer web knowledge to robotic control. In 7th Annual Conference on Robot Learning, 2023.
+URL https://openreview.net/forum?id=XMQgwiJ7KSX.
+[7] M. Patacchiola, M. Sun, K. Hofmann, and R. E. Turner. Comparing the efficacy of fine-tuning
+and meta-learning for few-shot policy imitation. In Conference on Lifelong Learning Agents,
+pages 878–908. PMLR, 2023.
+[8] M. J. Kim, C. Finn, and P. Liang. Fine-Tuning Vision-Language-Action Models: Optimizing
+Speed and Success. In Proceedings of Robotics: Science and Systems, LosAngeles, CA, USA,
+June 2025. doi:10.15607/RSS.2025.XXI.017.
+10
+
+
+[9] C. Chi, Z. Xu, C. Pan, E. Cousineau, B. Burchfiel, S. Feng, R. Tedrake, and S. Song. Uni-
+versal Manipulation Interface: In-The-Wild Robot Teaching Without In-The-Wild Robots.
+In Proceedings of Robotics: Science and Systems, Delft, Netherlands, July 2024.
+doi:
+10.15607/RSS.2024.XX.045.
+[10] Y. Wang, Z. Xian, F. Chen, T.-H. Wang, Y. Wang, K. Fragkiadaki, Z. Erickson, D. Held, and
+C. Gan. Robogen: Towards unleashing infinite data for automated robot learning via generative
+simulation. In Forty-first Int. Conf. on Machine Learning, 2024.
+[11] L. Wang, Y. Ling, Z. Yuan, M. Shridhar, C. Bao, Y. Qin, B. Wang, H. Xu, and X. Wang.
+Gensim: Generating robotic simulation tasks via large language models. In The Twelfth Inter-
+national Conference on Learning Representations, 2024. URL https://openreview.net/
+forum?id=OI3RoHoWAN.
+[12] P. Hua, M. Liu, A. Macaluso, Y. Lin, W. Zhang, H. Xu, and L. Wang. Gensim2: Scaling robot
+data generation with multi-modal and reasoning llms. In 8th Annual Conference on Robot
+Learning, 2024.
+[13] Y. Mu, T. Chen, Z. Chen, S. Peng, Z. Lan, Z. Gao, Z. Liang, Q. Yu, Y. Zou, M. Xu, et al.
+Robotwin: Dual-arm robot benchmark with generative digital twins. In Proceedings of the
+Computer Vision and Pattern Recognition Conference, pages 27649–27660, 2025.
+[14] T. Chen, Z. Chen, B. Chen, Z. Cai, Y. Liu, Z. Li, Q. Liang, X. Lin, Y. Ge, Z. Gu, et al.
+Robotwin 2.0: A scalable data generator and benchmark with strong domain randomization
+for robust bimanual robotic manipulation. arXiv preprint arXiv:2506.18088, 2025.
+[15] P. Dan, K. Kedia, A. Chao, E. Duan, M. A. Pace, W.-C. Ma, and S. Choudhury. X-sim: Cross-
+embodiment learning via real-to-sim-to-real. In 9th Annual Conference on Robot Learning,
+2025. URL https://openreview.net/forum?id=BO7qo66YJ2.
+[16] C. Chi, Z. Xu, S. Feng, E. Cousineau, Y. Du, B. Burchfiel, R. Tedrake, and S. Song. Diffusion
+policy: Visuomotor policy learning via action diffusion. The International Journal of Robotics
+Research, 44(10-11):1684–1704, 2025.
+[17] Y. Ze, G. Zhang, K. Zhang, C. Hu, M. Wang, and H. Xu. 3d diffusion policy: Generalizable
+visuomotor policy learning via simple 3d representations. In Proceedings of Robotics: Science
+and Systems, Delft, Netherlands, 2024.
+[18] J. Bjorck, F. Casta˜neda, N. Cherniadev, X. Da, R. Ding, L. Fan, Y. Fang, D. Fox, F. Hu,
+S. Huang, et al. Gr00t n1: An open foundation model for generalist humanoid robots. arXiv
+preprint arXiv:2503.14734, 2025.
+[19] A. Brohan, N. Brown, J. Carbajal, Y. Chebotar, J. Dabis, C. Finn, K. Gopalakrishnan, K. Haus-
+man, A. Herzog, J. Hsu, J. Ibarz, B. Ichter, A. Irpan, T. Jackson, S. Jesmonth, N. Joshi, R. Ju-
+lian, D. Kalashnikov, Y. Kuang, I. Leal, K.-H. Lee, S. Levine, Y. Lu, U. Malla, D. Manjunath,
+I. Mordatch, O. Nachum, C. Parada, J. Peralta, E. Perez, K. Pertsch, J. Quiambao, K. Rao, M. S.
+Ryoo, G. Salazar, P. R. Sanketi, K. Sayed, J. Singh, S. Sontakke, A. Stone, C. Tan, H. Tran,
+V. Vanhoucke, S. Vega, Q. H. Vuong, F. Xia, T. Xiao, P. Xu, S. Xu, T. Yu, and B. Zitkovich.
+RT-1: Robotics Transformer for Real-World Control at Scale. In Proceedings of Robotics:
+Science and Systems, Daegu, Republic of Korea, July 2023. doi:10.15607/RSS.2023.XIX.025.
+[20] A. Mandlekar, J. Booher, M. Spero, A. Tung, A. Gupta, Y. Zhu, A. Garg, S. Savarese, and
+L. Fei-Fei. Scaling robot supervision to hundreds of hours with roboturk: Robotic manipulation
+dataset through human reasoning and dexterity. In 2019 IEEE/RSJ International Conference
+on Intelligent Robots and Systems (IROS), pages 1048–1055. IEEE, 2019.
+[21] Q. Chen, M. Memmel, A. Fang, A. Walsman, D. Fox, and A. Gupta. URDFormer: Construct-
+ing interactive realistic scenes from real images via simulation and generative modeling. In
+11
+
+
+Towards Generalist Robots: Learning Paradigms for Scalable Skill Acquisition @ CoRL2023,
+2023.
+[22] T. Dai, J. Wong, Y. Jiang, C. Wang, C. Gokmen, R. Zhang, J. Wu, and L. Fei-Fei. Auto-
+mated creation of digital cousins for robust policy learning. 8th Annual Conference on Robot
+Learning, 2024.
+[23] D. Ko, C. Yeo, D. Kim, J. Kim, and H. Hwang. Gaia: Generating task instruction aware simu-
+lation grounded in real contexts using vision-language models. IEEE Robotics and Automation
+Letters, 2025.
+[24] P. Katara, Z. Xian, and K. Fragkiadaki. Gen2sim: Scaling up robot learning in simulation
+with generative models. In 2024 IEEE International Conference on Robotics and Automation
+(ICRA), pages 6672–6679. IEEE, 2024.
+[25] Z. Jing, S. Yang, J. Ao, T. Xiao, Y.-G. Jiang, and C. Bai. Humanoidgen: Data generation for
+bimanual dexterous manipulation via LLM reasoning. In The Thirty-ninth Annual Conference
+on Neural Information Processing Systems, 2025. URL https://openreview.net/forum?
+id=Mk9ykil8eP.
+[26] Z. Yang, C. Garrett, D. Fox, T. Lozano-P´erez, and L. P. Kaelbling. Guiding long-horizon task
+and motion planning with vision language models. In 2025 IEEE International Conference on
+Robotics and Automation (ICRA), pages 16847–16853, 2025. doi:10.1109/ICRA55743.2025.
+11128705.
+[27] J. Jang, S. Ye, Z. Lin, J. Xiang, J. Bjorck, Y. Fang, F. Hu, S. Huang, K. Kundalia, Y.-C. Lin,
+et al. Dreamgen: Unlocking generalization in robot learning through video world models. 9th
+Annual Conference on Robot Learning, 2025.
+[28] A. Mandlekar, S. Nasiriany, B. Wen, I. Akinola, Y. Narang, L. Fan, Y. Zhu, and D. Fox.
+Mimicgen: A data generation system for scalable robot learning using human demonstrations.
+In 7th Annual Conference on Robot Learning, 2023.
+[29] Z. Jiang, Y. Xie, K. Lin, Z. Xu, W. Wan, A. Mandlekar, L. J. Fan, and Y. Zhu. Dexmimic-
+gen: Automated data generation for bimanual dexterous manipulation via imitation learning.
+In 2025 IEEE International Conference on Robotics and Automation (ICRA), pages 16923–
+16930. IEEE, 2025.
+[30] C. Garrett, A. Mandlekar, B. Wen, and D. Fox. Skillmimicgen: Automated demonstration
+generation for efficient skill learning and deployment. In 8th Annual Conference on Robot
+Learning, 2024.
+[31] Z. Xue, S. Deng, Z. Chen, Y. Wang, Z. Yuan, and H. Xu. DemoGen: Synthetic Demonstra-
+tion Generation for Data-Efficient Visuomotor Policy Learning. In Proceedings of Robotics:
+Science and Systems, LosAngeles, CA, USA, June 2025. doi:10.15607/RSS.2025.XXI.157.
+[32] T. Ren, S. Liu, A. Zeng, J. Lin, K. Li, H. Cao, J. Chen, X. Huang, Y. Chen, F. Yan, Z. Zeng,
+H. Zhang, F. Li, J. Yang, H. Li, Q. Jiang, and L. Zhang. Grounded sam: Assembling open-
+world models for diverse visual tasks. 2024.
+[33] L. Yang, B. Kang, Z. Huang, Z. Zhao, X. Xu, J. Feng, and H. Zhao. Depth anything v2.
+Advances in Neural Information Processing Systems, 37:21875–21911, 2024.
+[34] L. Jin, J. Zhang, Y. Hold-Geoffroy, O. Wang, K. Blackburn-Matzen, M. Sticha, and D. F.
+Fouhey.
+Perspective fields for single image camera calibration.
+In Proceedings of the
+IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), pages 17307–
+17316, June 2023.
+12
+
+
+[35] C. Li, R. Zhang, J. Wong, C. Gokmen, S. Srivastava, R. Mart´ın-Mart´ın, C. Wang, G. Levine,
+M. Lingelbach, J. Sun, M. Anvari, M. Hwang, M. Sharma, A. Aydin, D. Bansal, S. Hunter,
+K.-Y. Kim, A. Lou, C. R. Matthews, I. Villa-Renteria, J. H. Tang, C. Tang, F. Xia, S. Savarese,
+H. Gweon, K. Liu, J. Wu, and L. Fei-Fei. BEHAVIOR-1k: A benchmark for embodied AI
+with 1,000 everyday activities and realistic simulation. In 6th Annual Conference on Robot
+Learning, 2022. URL https://openreview.net/forum?id=_8DoIe8G3t.
+[36] M. Oquab, T. Darcet, T. Moutakanni, H. V. Vo, M. Szafraniec, V. Khalidov, P. Fernandez,
+D. HAZIZA, F. Massa, A. El-Nouby, M. Assran, N. Ballas, W. Galuba, R. Howes, P.-Y. Huang,
+S.-W. Li, I. Misra, M. Rabbat, V. Sharma, G. Synnaeve, H. Xu, H. Jegou, J. Mairal, P. Labatut,
+A. Joulin, and P. Bojanowski. DINOv2: Learning robust visual features without supervision.
+Transactions on Machine Learning Research, 2024. ISSN 2835-8856. Featured Certification.
+[37] Z. Yang, C. R. Garrett, T. Lozano-Perez, L. Kaelbling, and D. Fox. Sequence-Based Plan
+Feasibility Prediction for Efficient Task and Motion Planning. In Proceedings of Robotics:
+Science and Systems, Daegu, Republic of Korea, July 2023. doi:10.15607/RSS.2023.XIX.061.
+[38] C. Chi, S. Feng, Y. Du, Z. Xu, E. Cousineau, B. Burchfiel, and S. Song. Diffusion policy:
+Visuomotor policy learning via action diffusion. In Proceedings of Robotics: Science and
+Systems (RSS), 2023.
+[39] B. Liu, Y. Zhu, C. Gao, Y. Feng, qiang liu, Y. Zhu, and P. Stone. LIBERO: Benchmark-
+ing knowledge transfer for lifelong robot learning.
+In Thirty-seventh Conference on Neu-
+ral Information Processing Systems Datasets and Benchmarks Track, 2023. URL https:
+//openreview.net/forum?id=xzEtNSuDJk.
+[40] S. Fei, S. Wang, J. Shi, Z. Dai, J. Cai, P. Qian, L. Ji, X. He, S. Zhang, Z. Fei, J. Fu, J. Gong,
+and X. Qiu. Libero-plus: In-depth robustness analysis of vision-language-action models. arXiv
+preprint arXiv:2510.13626, 2025.
+[41] E. Todorov, T. Erez, and Y. Tassa. Mujoco: A physics engine for model-based control. In
+2012 IEEE/RSJ International Conference on Intelligent Robots and Systems, pages 5026–
+5033. IEEE, 2012. doi:10.1109/IROS.2012.6386109.
+[42] Polycam. Polycam. https://poly.cam, 2020. Accessed: 20226-04-23.
+[43] Blender Online Community. Blender - a 3D modelling and rendering package. Blender Foun-
+dation, Stichting Blender Foundation, Amsterdam, 2024. URL http://www.blender.org.
+[44] B. Huang, Z. Yu, A. Chen, A. Geiger, and S. Gao. 2d gaussian splatting for geometrically
+accurate radiance fields. In SIGGRAPH 2024 Conference Papers. Association for Computing
+Machinery, 2024. doi:10.1145/3641519.3657428.
+[45] B. Wen, W. Yang, J. Kautz, and S. Birchfield. Foundationpose: Unified 6d pose estimation and
+tracking of novel objects. In Proceedings of the IEEE/CVF Conference on Computer Vision
+and Pattern Recognition (CVPR), pages 17868–17879, June 2024.
+[46] J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov. Proximal policy optimization
+algorithms. arXiv preprint arXiv:1707.06347, 2017.
+[47] Deemos. Rodin. https://hyperhuman.deemos.com/rodin, 2024. Accessed: 2026-05-01.
+[48] J. Song, C. Meng, and S. Ermon.
+Denoising diffusion implicit models.
+arXiv preprint
+arXiv:2010.02502, 2020.
+[49] E. Perez, F. Strub, H. De Vries, V. Dumoulin, and A. Courville. Film: Visual reasoning with
+a general conditioning layer. In Proceedings of the AAAI conference on artificial intelligence,
+volume 32, 2018.
+13
+
+
+[50] X. Zhai, B. Mustafa, A. Kolesnikov, and L. Beyer. Sigmoid loss for language image pre-
+training. In Proceedings of the IEEE/CVF international conference on computer vision, pages
+11975–11986, 2023.
+[51] E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, and W. Chen. LoRA:
+Low-rank adaptation of large language models. In International Conference on Learning Rep-
+resentations, 2022. URL https://openreview.net/forum?id=nZeVKeeFYf9.
+[52] NVIDIA. NVIDIA Isaac Sim. https://developer.nvidia.com/isaac-sim, 2025. Ac-
+cessed: 2026-05-01.
+[53] F. Xiang, Y. Qin, K. Mo, Y. Xia, H. Zhu, F. Liu, M. Liu, H. Jiang, Y. Yuan, H. Wang, L. Yi,
+A. X. Chang, L. J. Guibas, and H. Su. SAPIEN: A simulated part-based interactive environ-
+ment. In The IEEE Conference on Computer Vision and Pattern Recognition (CVPR), June
+2020.
+14
+
+
+A
+Overview
+The Appendix contains the following :
+• PRISM Implementation Details (Appendix B): Provides detailed descriptions of the
+PRISM pipeline, including scene generation, demonstration trajectory generation, motion-
+aware grasp selection, dataset construction, randomization strategies, and the statistics of
+the generated datasets.
+• Baseline Pipelines (Appendix C): Summarizes the implementation details of the baseline
+methods used for comparison, including X-Sim and RoboTwin 2.0, along with a compari-
+son across pipelines.
+• Policy Training Hyperparameters (Appendix D): Presents policy training configurations
+and implementation details for Diffusion Policy and π0.5.
+• Experimental Setup (Appendix E): Describes the simulation and real-world robotic ma-
+nipulation tasks used in our experiments, including task definitions and evaluation settings.
+• Extended Experimental Results & Analysis (Appendix F): Provides additional quantita-
+tive and qualitative analyses, including data generation efficiency, LIBERO generalization
+results, real-world generalization, and a failure case taxonomy.
+• Example Prompts (Appendix G): Lists the prompts used in the PRISM pipeline, including
+the scene generation and demonstration generation prompts.
+B
+PRISM Implementation Details
+B.1
+PRISM Pipeline Details
+Overview.
+PRISM synthesizes imitation learning trajectories entirely in simulation by combining
+digital cousin scene generation with a vision-language task-and-motion planner. Given a single
+RGB-D observation of the target workspace and a natural-language task description, the pipeline
+proceeds in three stages. It first reconstructs a population of digital cousin scenes that preserve the
+topological structure of the observed workspace while varying in asset identity. It then synthesizes
+feasible manipulation trajectories on each scene through a VLM-guided TAMP solver augmented
+with a motion-aware grasp selector. Finally, it applies trajectory-preserving visual randomization to
+expand each successful trajectory into a diverse set of training samples. This section describes the
+implementation details of each stage that could not be included in the main text.
+Input Acquisition.
+The input to PRISM is a single RGB-D image of the target workspace together
+with a task instruction. The intrinsic parameters of the camera that captured the image are also
+provided. In our sim-to-sim experiments the RGB-D image was rendered directly from MuJoCo
+using the simulator’s reference camera, and the intrinsics provided by MuJoCo [41] were passed
+to PRISM without modification. In our real-world experiments the image was acquired with an
+Intel RealSense L515 camera, and the device’s factory-calibrated intrinsics were used as-is. The
+same single image and the same intrinsics are used throughout the pipeline, from digital cousin
+reconstruction to dataset generation.
+Digital Cousin Scene Generation.
+The RGB-D observation is passed to GAIA [23] to generate
+a population of digital cousin scenes that preserve the spatial layout of the target workspace while
+varying in object identity. The prompts used to drive GAIA are reproduced verbatim in Section G.1.
+For every object in the workspace, GAIA retrieves 8 candidate assets from its asset database, ranked
+by visual and category similarity to the observation. We then construct 4 final scenes by indepen-
+dently choosing one asset per object from the 8 candidates. The same 4-scene budget is applied
+uniformly across every task in our experiments.
+15
+
+
+Demonstration Trajectory Generation.
+Demonstration trajectories are synthesized on each gen-
+erated digital cousin scene using a VLM-TAMP [26] planner, which allows PRISM to produce ex-
+ecutable, task-completing demonstrations without human teleoperation. The task-planning prompts
+we provide to the VLM, including the system message and the structured task-description fields,
+are listed in full in Section G.2. Before any per-episode randomization is applied, the robot base
+and the observation camera are placed manually at fixed reference poses. We placed them under
+the same protocol for every method, including all baseline pipelines, so that the spatial relationship
+between the workspace and the agent was comparable across methods. The first input image to the
+VLM is rendered from this reference camera. After the reference setup is fixed, the randomization
+parameters described in Section B.2 are sampled and applied to the scene to instantiate the episode
+used for trajectory synthesis.
+Figure 7: Canonical hand pose.
+Motion-Aware Grasp Selection.
+For every object
+that the planner intends to grasp, PRISM enumer-
+ates candidate grasp poses by aligning the gripper
+to each face of the object’s axis-aligned bounding
+box, which yields 6 candidate grasps per object by
+default. For bowl objects, PRISM additionally ex-
+amines 4 grasps aligned with the cardinal directions
+from above the bowl, so that the gripper can ap-
+proach the rim from the top.
+Rather than sampling a grasp at random from this
+candidate set, PRISM scores each candidate by its
+rotational distance from a canonical hand pose and
+selects the closest one. The canonical pose is the
+hand pose of the robot in its initialized configuration,
+in which the gripper points downward toward the workspace and the hand’s x-axis is aligned with
+the robot base’s forward viewing direction. Given the canonical hand rotation Rc ∈SO(3) and a
+candidate grasp rotation Rg ∈SO(3), the rotational distance is the geodesic distance on SO(3):
+d(Rg, Rc) = arccos
+ 
+tr
+ R−1
+c Rg
+
+−1
+2
+!
+.
+The candidate with the smallest distance is selected, which corresponds to the grasp that requires
+the least wrist re-orientation from the canonical configuration and steers the TAMP planner toward
+smoother, more consistent arm motions. A visualization of the canonical pose used in our experi-
+ments is provided in Figure 7.
+Dataset Construction.
+For each of the 4 digital cousin scenes, PRISM synthesizes 20 candidate
+trajectories and retains the 10 shortest, since shorter trajectories tend to be more stable for down-
+stream imitation learning and less prone to compounding errors during replay. Each retained trajec-
+tory is then expanded by a factor of 10 through trajectory-preserving visual randomization, in which
+the kinematic trajectory of the robot and the object is held fixed while the workspace floor’s back-
+ground texture is varied using a texture pool drawn from RoboTwin 2.0’s texture library. Because
+each trajectory is reused rather than regenerated, this expansion adds visual diversity at a lower cost
+than synthesizing new demonstrations. The expansion yields 100 trajectories per scene and 400
+trajectories per task in total.
+To keep the visual distribution comparable across tasks and across baseline pipelines, we sampled
+400 background textures uniformly at random at the start of the experiment and reused the same
+400 textures for every task. Success or failure of each generated trajectory is determined by the
+task-specific success conditions defined in Section E, and only successful trajectories are saved into
+the final training dataset.
+16
+
+
+Randomization Type
+Description
+Lighting Randomization
+Random variation of the scene lighting color
+Texture Randomization
+Random variation of background textures and object surface appearances
+Camera Pose Randomization
+Random perturbation of camera positions and orientations
+Object Pose Randomization
+Random variation of object positions and orientations
+Robot Initial State Randomization
+Random perturbation of initial robot joint configurations and end-effector poses
+Table 4: Randomization parameters supported by PRISM.
+Figure 8: Examples of each randomization parameter. (a) Lighting Randomization: varying the
+scene lighting color. (b) Texture Randomization: substituting background and surface textures.
+(c) Camera Pose Randomization: perturbing the camera position and orientation. (d) Object Pose
+Randomization: randomizing the positions and orientations of task-relevant objects. (e) Robot Initial
+State Randomization: randomizing the robot’s initial joint configuration.
+B.2
+Randomization Parameters
+To improve the robustness and generalization capability of manipulation policies, PRISM supports
+diverse randomization strategies during dataset generation. The proposed randomization pipeline
+enables systematic variations in lighting conditions, background and object textures, object poses
+and orientations, camera poses, and robot initialization states. This section provides detailed de-
+scriptions of each randomization parameter in the proposed pipeline, along with visual examples of
+environments generated under each setting.
+Lighting Randomization.
+PRISM randomizes the scene lighting to reduce overfitting to specific
+rendering conditions. When this randomization is applied, the scene lighting color is randomly
+varied across episodes, which changes the overall color cast of the rendered scene and exposes
+the policy to diverse illumination appearances. Other lighting attributes, such as light intensity,
+direction, shadow strength, and ambient illumination, can also be configured, but they are held fixed
+across episodes in our pipeline.
+Texture Randomization.
+PRISM randomizes the textures of both background regions and scene
+objects to simulate diverse visual conditions observed in real-world environments. Floor textures,
+wall appearances, and object surface textures are randomly modified to expose the policy to a wide
+range of visual conditions during training. This form of randomization encourages the policy to
+17
+
+
+focus on task-relevant visual features rather than overfitting to specific surface appearances or ren-
+dering artifacts present in a fixed simulation environment.
+Camera Pose Randomization.
+Camera-related randomization is introduced by perturbing the
+camera pose around its reference configuration. Both the camera position and orientation are ran-
+domly varied. The position is shifted around its reference location, and the orientation is perturbed
+in yaw, pitch, and roll, with the viewing direction adjusted accordingly. Such perturbations help
+improve robustness to viewpoint changes that may arise between simulation and real-world deploy-
+ment.
+Object Pose Randomization.
+To increase scene diversity, PRISM perturbs object poses at the
+beginning of each episode. Object positions and orientations are randomly perturbed around prede-
+fined reference coordinate frames while maintaining physically valid placements and task-relevant
+semantic configurations. Specifically, object positions are perturbed along the x and y axes, and
+object yaw orientations are randomly varied within predefined ranges. This enables the generation
+of diverse scene layouts while preserving manipulation feasibility across episodes, and helps the
+policy generalize to unseen object configurations at test time.
+Robot Initial State Randomization.
+Robot initialization noise can be introduced by perturbing
+the initial joint configuration. The initial joint angles of the robot arm are randomized within a
+predefined range around reference values, and the end-effector pose is perturbed accordingly at the
+beginning of each episode. This helps prevent the policy from overfitting to a single deterministic
+robot initialization state, encouraging the policy to generalize across diverse starting configurations.
+Table 4 summarizes the randomization parameters supported by PRISM, and Figure 8 illustrates
+visual examples of environments generated under each randomization setting.
+B.3
+Generated Dataset Details
+This section describes the structure of the demonstration datasets produced by PRISM, the informa-
+tion stored in each dataset, and the corresponding dataset statistics.
+data/
+(group, 400 episodes)
+|-- demo_0 ... demo_399
+one episode each
+|
+|-- [num_samples]
+int64
+episode length T
+|
+|-- [sim_states]
+JSON
+full simulator state / replay
+|
+|-- actions
+(T,7)
+float64
+EEF delta pose (6) + gripper (1)
+|
+|-- rewards
+(T,)
+int64
+sparse, 1 on task success
+|
+|-- dones
+(T,)
+int64
+episode-termination flag
+|
+|-- obs/
+|
+|-- third-person img (T,256,256,3) uint8
+third-person RGB
+|
+|-- wrist img
+(T,256,256,3) uint8
+wrist-mounted RGB
+|
+|-- eef position
+(T,3)
+float32
+end-effector position
+|
+|-- eef orientation
+(T,4)
+float32
+end-effector orientation
+|
+|-- gripper position (T,2)
+float32
+gripper joint position
+|
+|-- gripper velocity (T,2)
+float32
+gripper joint velocity
+|
+|-- joint position
+(T,7)
+float32
+arm joint angles
+|
+|-- joint cos
+(T,7)
+float32
+cos of joint angles
+|
+|-- joint sin
+(T,7)
+float32
+sin of joint angles
+|
+|-- joint velocity
+(T,7)
+float32
+arm joint velocities
+Figure 9: Internal layout of a PRISM-generated dataset. Each dataset stores a set of successful
+demonstration episodes, and every episode contains per-step actions, rewards, termination flags,
+and a multimodal observation group with visual and proprioceptive signals. T denotes the episode
+length.
+Dataset Composition.
+Each generated dataset corresponds to a single manipulation task and con-
+sists of a collection of successful demonstration episodes. Every episode pairs synchronized mul-
+timodal observations with the action executed at each time step. The observations comprise RGB
+images and robot proprioceptive states. For visual observations, each frame contains a third-person
+RGB image and a wrist-mounted RGB image, both rendered at a fixed resolution of 256 × 256. The
+18
+
+
+{
+"object_registry": {
+"milk_carton": {
+"category": "carton_of_milk",
+"scale": [0.677, 0.500, 0.643],
+"pos":
+[-0.132, -0.239, 0.070],
+"ori":
+[-0.000, 0.000, 0.702, 0.712]
+},
+"wicker_basket": { "category": "wicker_basket", "pos": [...], "ori": [...] },
+"tin":
+{ "category": "tin_can",
+"pos": [...], "ori": [...] },
+"...":
+"remaining grocery objects",
+"robot":
+{ "joint_pos": [...], "root_link": { "pos": [...] } }
+},
+"camera_info": {
+"third_person": { "image_size": [256, 256], "pos": [...], "ori": [...] },
+"wrist":
+{ "image_size": [256, 256], "pos": [...], "ori": [...],
+"mounted_on": "robot_end_effector" }
+},
+"randomization_info": {
+"floor_texture": "background_texture/440.png"
+}
+}
+Figure 10: Representative excerpt of the per-episode simulation state. Each object entry stores its
+semantic category, scale, and 6-DoF pose (position and orientation quaternion). The camera config-
+uration records the third-person and wrist camera poses, while the randomization metadata records
+the sampled visual variation. Numeric values are rounded and repeated entries are abbreviated for
+readability.
+proprioceptive state provides a complete description of the robot configuration at each step, includ-
+ing the end-effector position and orientation, the gripper joint position and velocity, the arm joint
+angles, and the corresponding arm joint velocities. The arm joint angles are additionally stored in a
+trigonometric encoding to provide a continuous representation that avoids the wrap-around discon-
+tinuity of raw angle values. The action recorded at each step is a continuous end-effector control
+command consisting of relative translation, delta rotation, and a binary gripper open/close command.
+Each step also records an episode-termination flag. In addition, each episode stores the complete
+simulator state of all scene entities as a JSON record in the sim states field, enabling the exact
+environment configuration to be reconstructed for replay or re-rendering. Figure 9 illustrates the
+internal layout of a generated dataset and the per-step quantities stored in each episode.
+Scene Configuration.
+The scene layout is fully described by the per-episode simulation state
+stored with each demonstration, which records the pose of every object together with the robot
+configuration, so that the exact initial arrangement of an episode can be recovered. For the represen-
+tative Put milk in basket task, the scene is a tabletop grocery setting containing seven manipulable
+objects: the target milk carton, the wicker basket that serves as the goal container, and five additional
+grocery items, namely a tin, two cardboard food boxes, a milk-carton package, and an orange juice
+carton. At the beginning of each episode, the planar position of every object is randomized within
+an approximately 5 cm region around its reference placement, and its yaw is randomized over the
+full in-plane range, while physically valid and task-feasible layouts are preserved. The robot base
+pose is held fixed across episodes, and only a small initial joint perturbation is applied to the arm. In
+addition to the object and robot states, the simulation state records the configuration of both the third-
+person and wrist-mounted cameras, including their poses and intrinsics. The third-person camera
+provides an external viewpoint and is the only camera subject to optional viewpoint randomization,
+whereas the wrist camera is rigidly attached to the robot end-effector and therefore moves together
+with the arm rather than being randomized independently. Recording these camera configurations
+makes the viewpoint from which each observation is rendered part of the recoverable scene descrip-
+tion. Because all objects, rather than only the target, are repositioned at the start of each episode, the
+resulting layouts exhibit substantial spatial diversity and require the policy to localize and act upon
+the correct object from its visual appearance instead of relying on a fixed, memorized location. Fig-
+ure 10 shows a representative excerpt of the simulation state recorded for a single episode, including
+19
+
+
+Property
+Value
+Scene variants
+4
+Spatial configurations
+40
+Visual randomizations per configuration
+10
+Manipulable objects per scene
+7 (1 target + 1 goal + 5 others)
+Object planar position range
+∼5 cm
+Object yaw randomization
+full in-plane
+Robot base pose
+fixed
+Robot initial joint noise (per joint)
+∼0.015 rad
+Third-person camera
+fixed external viewpoint
+Wrist camera
+rigidly mounted on end-effector
+Table 5: Scene-level statistics of a representative PRISM-generated dataset (Put milk in basket).
+(a) Per-episode object positions
+(b) Init-joint deviation
+Figure 11: Scene-level statistics of a representative PRISM-generated dataset for the Put milk in
+basket task. (a) Per-episode planar positions of all scene objects in the world frame, with the fixed
+robot base marked by a red cross, showing the spatial spread induced by object pose randomization.
+(b) Centered per-joint deviation of the robot initialization across episodes.
+the per-object pose, the semantic category and scale of each object, the camera configuration, and
+the visual randomization applied to the scene.
+Scene Statistics.
+Table 5 summarizes the scene-level statistics of a representative generated dataset
+for the Put milk in basket task. The dataset is built from 4 procedurally generated scene variants,
+each contributing 10 retained trajectories, yielding 40 distinct spatial configurations, each of which is
+rendered under 10 independent visual randomizations, for a total of 400 demonstrations. Each scene
+contains 7 manipulable objects, comprising the target, the goal container, and 5 additional grocery
+objects, all of which are repositioned per episode within an approximately 5 cm planar region, while
+the robot base remains fixed and only a small per-joint initialization noise is applied. Figure 11
+visualizes these scene-level statistics: the per-episode planar positions of all scene objects in the
+world frame, and the centered per-joint deviation of the robot initialization.
+Trajectory Statistics.
+Table 6 summarizes the trajectory-level statistics of the same dataset. The
+dataset contains 400 successful demonstrations spanning a total of 50,748 time steps, with an av-
+erage episode length of approximately 127 steps (ranging from 108 to 152). On average, each
+20
+
+
+Property
+Value
+Scale
+Number of demonstrations
+400
+Success rate of demonstrations
+100%
+Total time steps
+50,748
+Episode length (mean / std / min / max)
+127 / 12 / 108 / 152
+Motion
+End-effector path length (mean)
+∼1.11 m
+Gripper state transitions per episode
+2
+Per-step translation magnitude
+≤0.02 m
+Per-step rotation magnitude
+≤0.08 rad
+Table 6: Trajectory-level statistics of a representative PRISM-generated dataset (Put milk in basket).
+(a) Episode length
+(b) Action range
+(c) EEF trajectories
+Figure 12: Trajectory-level statistics of a representative PRISM-generated dataset (Put milk in bas-
+ket). (a) Distribution of episode lengths. (b) Per-dimension minimum/maximum range of the end-
+effector action increments (the binary gripper command is excluded). (c) End-effector trajectories
+across the distinct spatial layouts, colored by episode progress.
+demonstration traces an end-effector path of about 1.11 m and contains a single grasp-and-release
+cycle, reflected by two gripper state transitions per episode. The per-step end-effector commands
+are small and smooth, with translation increments bounded by about 0.02 m and rotation increments
+by about 0.08 rad, consistent with closed-loop control. All demonstrations satisfy the task success
+predicate, yielding a fully successful demonstration set. Figure 12 visualizes these trajectory-level
+statistics, including the distribution of episode lengths, the per-dimension range of the end-effector
+21
+
+
+action increments (excluding the binary gripper command), and the spatial spread of end-effector
+trajectories across layouts.
+C
+Baseline Pipelines
+C.1
+X-Sim Pipeline Details
+X-Sim [15] is a pipeline that synthesizes imitation learning trajectories in simulation from a single
+human demonstration video. The pipeline first reconstructs the target object and the workspace as a
+digital twin, extracts a 6-DoF object trajectory from the demonstration video, trains a manipulation
+policy via reinforcement learning using the extracted trajectory as the reference for its reward, and
+finally rolls out the trained policy in the simulator to synthesize trajectories for behavior cloning.
+Real-to-Sim Reconstruction.
+This section describes how we reconstructed the digital twin for
+each task. For tasks with a real physical setup (Box into basket, Stack bowls, Lift cup), the source
+images were captured directly in the physical environment. For LIBERO benchmark tasks (Put milk
+in basket, Put wine bottle on cabinet), the corresponding LIBERO simulator was used as the visual
+source.
+Object meshes were obtained using the Polycam [42] smartphone application only for the objects
+that the robot directly interacts with during the task. For each such object, we captured approxi-
+mately 100 photographs from a 360° viewing arc, after which Polycam automatically generated a
+mesh. The mesh was then imported into Blender [43], where we rescaled it to match the real-world
+physical dimensions, set its center of mass, and exported the final result in the GLB format.
+(a) X-Sim Scene
+Milk
+Basket
+(b) Reconstructed Objects
+Figure 13: X-Sim assets for the Put milk in basket task: (a) the reconstructed tabletop scene from 2D
+Gaussian Splatting (the robot is hidden for visualization), and (b) the two interactive objects (milk
+and basket) reconstructed with Polycam.
+Workspace scenes were reconstructed via 2D Gaussian Splatting [44]. We recorded a video of the
+real workspace for roughly one minute from a diverse range of viewpoints, converted it into frame
+images, and used these as input to train a 2DGS model. The resulting scene mesh contained all
+non-interactive elements—the workspace surface, the background, and any stationary scene ob-
+jects—onto which the Polycam-reconstructed interactive objects were subsequently placed. Once
+training had converged, the splat field was baked into a mesh, which we then cleaned up in Blender
+by removing extraneous points and rescaling it to match the real-world dimensions before aligning
+it to the simulator’s world coordinate frame. Figure 13 shows the reconstructed scene and objects
+used in the Put milk in basket task.
+Trajectory Extraction.
+The object trajectory that anchors the reward signal is obtained by apply-
+ing FoundationPose [45] frame-by-frame to a single RGB demonstration video, yielding a sequence
+of 6-DoF object poses. At the beginning of each training episode, 30 waypoints are uniformly sub-
+sampled from this sequence and used as the reference trajectory for the reinforcement learning agent.
+To avoid lateral collisions during the approach phase, an additional hovering waypoint is inserted
+10 cm above the first grasp waypoint.
+22
+
+
+Reinforcement Learning.
+Each task environment consists of a Panda 7-DoF arm equipped with a
+parallel-jaw gripper, the reconstructed workspace mesh, a dynamic body for the target object, and a
+kinematic target container. The environment is equipped with an external camera that observes the
+workspace from an oblique angle and a wrist-mounted egocentric camera, with the external camera’s
+intrinsics and extrinsics matched to those used in the real-world demonstration. Both cameras render
+at a resolution of 256 × 256.
+The observation is a low-dimensional state vector composed of joint positions and velocities, gripper
+width, end-effector and object poses, the current target waypoint, and the relative offsets from the
+end-effector to the object and from the object to the target waypoint. The action is a 7-dimensional
+continuous vector consisting of a 3-DoF translational displacement of the end-effector, a 3-DoF
+rotational displacement, and a scalar gripper command (RGB images are rendered only during the
+dataset generation stage).
+The reward function is a dense composite of multiple terms that jointly guide the policy through the
+canonical phases of the task:
+r = rreach + rtrack + rstatic + rtilt + rgrip + rsuccess.
+Each term is defined as follows.
+rreach
+=
+ 1 −tanh(kd dobj)
+
++
+ 1 −tanh(ko ϵo)
+
+if not grasped
+2.0
+otherwise
+rtrack
+= 2
+ 1 −tanh(αi di)
+
+· 1hover ∨grasped + 2 · 1advance
+rstatic
+=
+ 1 −tanh(kv ∥˙q∥)
+
+· 1at goal · 1last wp
+rtilt
+= −0.5 · max(0, ∆θ −θmax)
+rgrip
+=
++0.3 (open) / −0.1 (closed)
+approach phase (i ≤2)
++1.2 (grasped) / −0.2 (otherwise)
+grasp phase (i > 2)
+rsuccess = 7.0 · 1success
+The variables are defined as
+dobj
+= ∥pee −pobj∥
+ϵo
+= alignment error between gripper z-axis and workspace normal
+di
+=
+∥pee −pwp,0∥
+if i = 0
+∥pobj −pwp,i∥
+if i ≥1
+αi
+= 1/∥pwp,i −pwp,i−1∥
+∆θ
+= rotation deviation from the held object’s initial orientation
+Here i ∈{0, . . . , N} indexes the current waypoint (i = 0 corresponds to the hovering pose and
+i = N to the final placement), and αi is the inverse spacing between adjacent waypoints, which
+keeps the tracking gradient smooth across non-uniform segments. The indicator functions are 1hover
+(i = 0), 1grasped (object is currently held), 1advance (single-step bonus when the agent first reaches
+the next waypoint), 1at goal (∥pobj −pwp,N∥< 5 cm), 1last wp (i = N), and 1success (object grasped,
+within 5 cm of the final waypoint, and the robot static for 20 consecutive frames). We use the
+constants kd = ko = kv = 5.0 and θmax = 0.2 rad.
+The policy is optimized with PPO [46] (clipped surrogate + finite-horizon GAE) using 1,024 parallel
+environments, a maximum rollout length of 200, a random seed of 42, and a maximum of 5 × 107
+environment steps, following the setup of the original X-Sim paper; training is terminated early once
+the episode return converges. Full hyperparameters are listed in Table 7.
+Data Generation.
+Once reinforcement learning has converged, the trained policy is rolled out in
+deterministic mode for up to 200 steps to collect imitation learning trajectories. At the start of each
+episode, per-joint uniform noise is added to the robot’s initial configuration, and at every step the
+RGB images from both cameras are stored together with the robot and object states. The recorded
+23
+
+
+Hyperparameter
+Value
+Learning rate
+3 × 10−4
+Discount factor (γ)
+0.8
+GAE parameter (λ)
+0.9
+Clipping parameter (ϵ)
+0.2
+Value function coefficient
+0.5
+Entropy coefficient
+0.0
+Target KL divergence
+0.1
+Maximum gradient norm
+0.5
+Mini-batch size
+6,400
+Number of parallel environments
+1,024
+Actor network
+MLP (state dim →256 →256 →256 →action dim)
+Critic network
+MLP (state dim →256 →256 →256 →1)
+Activation function
+Tanh
+Optimizer
+Adam
+Adam epsilon
+1 × 10−5
+Table 7: PPO hyperparameters for X-Sim.
+action is the actual step-wise ∆pose of the wrist link, stored in the same delta-pose format as PRISM
+datasets to maintain consistency for baseline comparison.
+A trajectory is accepted as successful only when the task-specific success condition is held for 20
+consecutive frames. Successful trajectories are saved into the training set, while failed trajectories
+are stored separately. Each file contains the sequence of observations and actions together with meta-
+data such as asset meshes, camera parameters, lighting, initial poses, and the waypoint sequence.
+Domain Randomization.
+At the beginning of every episode, X-Sim applies four kinds of ran-
+domization: lighting, external camera pose, initial position of the target object, and initial robot
+joint configuration. Lighting is sampled uniformly from a library of four presets, each specifying
+the ambient illumination together with main and fill light parameters. The external camera is per-
+turbed in position around its reference location, while its look-at target and up vector are kept fixed.
+Only the target object that the robot directly manipulates is perturbed in its initial horizontal posi-
+tion around the demonstration’s starting location, and all non-target scene objects remain at their
+reference locations. The robot receives independent uniform noise on every joint to prevent over-
+fitting to a single deterministic starting pose. The camera intrinsics, the wrist camera, asset shapes
+and textures, non-target scene objects, and the geometry of the workspace are held fixed across
+episodes to preserve the consistency of the digital twin itself. Figure 14 shows representative clean
+and randomized scenes, and the distribution and range of each randomization are listed in Table 8.
+Component
+Parameter
+Distribution
+Range
+Lighting
+Preset (ambient, main, fill)
+Categorical
+4 presets
+External camera
+Position offset along each axis
+Uniform
+±3 cm
+Target object
+Horizontal position offset
+Uniform
+±2.5 cm
+Robot
+Per-joint initialization offset
+Uniform
+±0.02 rad
+Table 8: Randomization parameters applied at episode initialization in X-Sim.
+(a) Clean Scene
+(b) Randomized scenes
+Figure 14: Visualization of clean and randomized X-Sim scenes.
+24
+
+
+Task
+RL training
+Successes
+Attempts
+Success rate
+Collection
+Box into basket
+∼1 h 4 min
+400
+401
+99.75%
+20 min
+Stack bowls
+∼1 h 16 min
+400
+439
+91.11%
+43 min
+Lift cup
+∼1 h 40 min
+400
+401
+99.75%
+27 min
+Put milk in basket
+∼17 min
+400
+620
+64.51%
+90 min
+Put wine bottle on cabinet
+∼22 min
+400
+976
+40.98%
+129 min
+Table 9: Per-task reinforcement learning training time, dataset generation success rate, and collec-
+tion time for X-Sim.
+Dataset Statistics.
+Table 9 reports the per-task RL training time, dataset generation success rate,
+and collection time. On the three tasks reconstructed directly from real-world observations (Box into
+basket, Stack bowls, Lift cup), the trained policy yielded generation success rates above 90%. The
+LIBERO benchmark tasks required longer episodes to avoid the abrupt, large per-step motions that
+short rollouts induce; this longer horizon made the trajectories more prone to compounding errors
+and thus lowered the generation success rate on Put milk in basket and Put wine bottle on cabinet.
+C.2
+RoboTwin 2.0 Pipeline Details
+The RoboTwin 2.0 [14] baseline pipeline synthesizes expert demonstrations for each task by com-
+bining simulation-based scene generation with automated demonstration collection under structured
+domain randomization. The pipeline proceeds in three stages: scene generation, domain randomiza-
+tion, and demonstration generation. A total of 400 successful trajectories are collected per task.
+Milk
+LIBERO
+RoboTwin 2.0
+Orange juice
+LIBERO
+RoboTwin 2.0
+Butter
+LIBERO
+RoboTwin 2.0
+Tomato sauce
+LIBERO
+RoboTwin 2.0
+Basket
+LIBERO
+RoboTwin 2.0
+Cream cheese
+LIBERO
+RoboTwin 2.0
+Chocolate pudding
+LIBERO
+RoboTwin 2.0
+Figure 15: Comparison of LIBERO objects and their reconstructed RoboTwin 2.0 counterparts used
+in the Put milk in basket task scene generation.
+Scene Generation.
+To construct diverse simulation scenes, RoboTwin 2.0 generates simulation-
+ready object assets through Rodin-based 3D reconstruction and subsequent mesh processing. To
+adapt LIBERO objects for use in RoboTwin 2.0 simulation scenes, we reconstructed each object
+with the Rodin 3D platform [47] and converted it into a RoboTwin 2.0-compatible asset. For each
+object, the LIBERO mesh was first imported into Blender and rendered from 32 viewpoints obtained
+by combining four elevation angles (−30◦, 0◦, 30◦, 45◦) with eight uniformly spaced azimuth angles
+(0◦, 45◦, 90◦, 135◦, 180◦, 225◦, 270◦, 315◦). Five views that best captured the object’s distinctive
+geometry and surface appearance were selected from this set and submitted to Rodin to generate
+a 3D mesh. Because Rodin does not recover metric scale, the reconstructed mesh was rescaled to
+match the LIBERO asset’s bounding box dimensions along all three axes. For the milk carton in the
+Put milk in basket task, Rodin reconstruction alone produced insufficient visual fidelity; the LIBERO
+asset’s surface appearance was therefore transferred onto the Rodin geometry using Blender’s texture
+baking functionality, overlaying the original texture onto the reconstructed mesh. Examples of the
+resulting RoboTwin 2.0-compatible assets for the Put milk in basket scene are shown in Figure 15.
+25
+
+
+For each object, the initial positions are drawn uniformly from the coordinate range defined in the
+corresponding LIBERO BDDL file, preserving the spatial distribution of the original benchmark.
+(a) Clean scene
+(b) Randomized scenes
+Figure 16: Examples of clean and randomized RoboTwin 2.0 scenes.
+Domain Randomization.
+We follow the domain randomization scheme proposed in RoboTwin
+2.0, applying four of the five randomization axes: background textures, lighting conditions, scene
+clutter, and table height. Randomization of language instruction is excluded. Background random-
+ization varies the textures of the tabletop surface and wall. Lighting randomization perturbs light
+color, type, intensity, and position. Scene clutter places task-irrelevant distractor objects on the
+tabletop via collision-aware sampling. Table height is uniformly perturbed by up to 3 cm from the
+reference configuration. Figure 16 compares the clean RoboTwin 2.0 scene with three randomized
+variants produced by the selected randomization axes.
+Demonstration Generation.
+RoboTwin 2.0 provides task execution code through its automated
+MLLM-based code generation pipeline. However, the generated task programs for our benchmark
+tasks exhibited insufficient success rates in our setting. We therefore used the RoboTwin 2.0 sim-
+ulation and skill-library framework, but replaced the automatically generated task programs with
+manually implemented task-specific execution programs to ensure reliable demonstration collec-
+tion. Each program encodes the manipulation logic as a sequence of high-level API calls from the
+RoboTwin 2.0 skill library, including grasp, place, and displacement primitives. Demonstrations
+were collected by rolling out these programs in the simulator until 400 successful trajectories were
+accumulated for each task.
+(a) Original scene
+(b) Adapted RoboTwin 2.0 scene
+(c) LIBERO scene
+Figure 17: Scene-level adaptation for the Put milk in basket task. (a) The original RoboTwin
+2.0 tabletop scene. (b) The adapted scene with adjusted table dimensions. (c) The correspond-
+ing LIBERO evaluation scene.
+Sim-to-LIBERO Adaptation.
+Although RoboTwin 2.0 provides a tabletop simulation setup, sev-
+eral LIBERO tasks require scene-level adjustments to better match the corresponding LIBERO lay-
+outs. For both Put milk in basket and Put wine bottle on cabinet, the table dimensions (width and
+length) were adjusted so that the boundary between the table edge and the back wall aligned with
+26
+
+
+the corresponding LIBERO scene layout, reducing the visual domain gap between the RoboTwin
+2.0 training environment and the LIBERO evaluation environment. In the Put milk in basket task,
+this adjustment additionally caused the scene to visually approximate the original floor-level con-
+figuration, in which the scene is initialized on the floor rather than on a tabletop surface. Figure 17
+visualizes this scene-level adaptation by comparing the original RoboTwin 2.0 scene, the adjusted
+RoboTwin 2.0 scene, and the corresponding LIBERO scene in the Put milk in basket task.
+Dataset Statistics.
+Table 10 reports the success rates and collection times per task. Success rates
+varied considerably across tasks, ranging from 13.28% for Stack bowls to 100% for Put wine bottle
+on cabinet. The low success rate on Stack bowls reflected the tight geometric constraints of the
+task, where precise bowl alignment is required for success. Collection time grew as the success rate
+decreased, with Stack bowls requiring 139 minutes to accumulate 400 trajectories while Put wine
+bottle on cabinet completed the same count in 13 minutes.
+Task
+Success
+Attempts
+Success Rate
+Time
+Box into basket
+400
+1302
+30.72%
+43 min
+Stack bowls
+400
+3011
+13.28%
+139 min
+Lift cup
+400
+1094
+36.56%
+26 min
+Put milk in basket
+400
+773
+51.75%
+35 min
+Put wine bottle on cabinet
+400
+400
+100%
+13 min
+Table 10: Dataset generation success rates and collection times.
+C.3
+Pipeline Comparison
+We compare PRISM, X-Sim, and RoboTwin 2.0 across three pipeline stages: scene generation,
+demonstration generation, and dataset construction. Although all three methods share this common
+structure, they differ substantially in how each stage is implemented.
+Scene Generation.
+The three methods reflect a fundamental trade-off between target alignment
+and instance diversity. X-Sim reconstructs the target workspace as a digital twin by combining
+Polycam-based object mesh capture and 2D Gaussian Splatting for the workspace, so the result-
+ing scene is geometrically faithful to the deployment environment but fixed to a single instance.
+RoboTwin 2.0 constructs scenes by importing task-specific objects into a generic tabletop layout
+that is not explicitly conditioned on the target scene. It introduces diversity through domain random-
+ization and instance-level asset variation, but because the layout is generic rather than reconstructed
+from a target image, the resulting scenes are not closely aligned with the geometry or spatial lay-
+out of the target environment. PRISM generates a population of digital cousin scenes from a single
+RGB-D image of the target environment: GAIA retrieves multiple candidate assets per object from a
+large asset database and samples a distinct combination for each scene, so the resulting scenes share
+the spatial topology of the target workspace while varying in object identity. This allows PRISM to
+be the only method that simultaneously preserves semantic and geometric alignment with the target
+environment and introduces controlled instance-level diversity.
+Demonstration Generation.
+X-Sim extracts a reference trajectory from a single human demon-
+stration video via FoundationPose and trains a state-based RL policy from scratch using a dense
+waypoint-tracking reward, then rolls out the converged policy to collect trajectories. This approach
+requires per-task RL training, which incurs substantial compute overhead and limits scalability.
+RoboTwin 2.0 uses a hand-crafted task program composed of skill-library API calls to drive the robot
+in simulation, with no learning involved; the program is replayed repeatedly under randomized con-
+ditions until 400 successful trajectories are collected. The success rate is strongly task-dependent,
+ranging from 13.28% on Stack bowls to 100% on Put wine bottle on cabinet. PRISM generates
+demonstrations through a VLM-TAMP pipeline that translates a natural-language task instruction
+into a symbolic action sequence and solves for a motion plan in each digital cousin scene. Because
+27
+
+
+the VLM-TAMP planner is task-agnostic and requires no per-task RL training, the demonstration
+generation stage is both scalable and consistent across tasks.
+Dataset Construction.
+X-Sim and RoboTwin 2.0 both expand their datasets by repeating the tra-
+jectory generation procedure under domain randomization. Consequently, each dataset sample re-
+quires an independent simulation rollout, and the total dataset size is directly proportional to the
+number of successful rollout attempts. PRISM decouples dataset construction from trajectory gen-
+eration by applying trajectory-preserving visual randomization: once a successful demonstration
+trajectory is collected, it is expanded into multiple training samples by varying visual appearance
+while holding the robot and object kinematics fixed. This reuse strategy eliminates the need for re-
+peated trajectory synthesis and reduces the per-sample generation cost significantly, as demonstrated
+in Section 4.5 of the main paper.
+Table 11 summarizes the key design choices of each method.
+Property
+RoboTwin 2.0
+X-Sim
+PRISM (Ours)
+Scene Generation
+Single image as input
+×
+×
+✓
+Automatic scene alignment
+×
+✓
+✓
+Instance-level scene diversity
+✓
+×
+✓
+Demonstration Generation
+No human demonstration needed
+✓
+×
+✓
+No per-task RL training needed
+✓
+×
+✓
+Task-agnostic planning
+×
+×
+✓
+Dataset Construction
+Trajectory reuse (no re-rollout)
+×
+×
+✓
+Visual randomization
+✓
+✓
+✓
+Table 11: Comparison of dataset generation pipeline design choices across RoboTwin 2.0, X-Sim,
+and PRISM.
+D
+Policy Training Hyperparameters
+D.1
+Diffusion Policy Training Details
+We followed the Diffusion Policy implementation from OpenVLA-OFT [8] with the following con-
+figuration. We trained a UNet-based Diffusion Policy [38] using the DDIM scheduler [48] for
+efficient inference. The visual observations were encoded via a ResNet-18 backbone with a Spa-
+tialSoftmax pooling layer (32 keypoints, feature dimension 64), followed by color jitter and random
+crop augmentation during training. Low-dimensional proprioceptive states consist of end-effector
+position, end-effector quaternion, and gripper joint position. The observation encoder’s BatchNorm
+layers were replaced with GroupNorm to ensure compatibility with Exponential Moving Average
+(EMA) training.
+The noise prediction network is a 1D Conditional UNet with FiLM conditioning [49], where diffu-
+sion timestep embeddings and observation features are concatenated and injected at each residual
+block. The UNet channel dimensions are [256, 512, 1024] with a kernel size of 5 and 8 groups for
+GroupNorm. The diffusion step embedding dimension is set to 256. Actions were normalized to
+[−1, 1] using min-max normalization prior to training. Detailed training hyperparameters are sum-
+marized in Table 12.
+28
+
+
+Hyperparameter
+Value
+Hardware
+GPUs
+1 × NVIDIA RTX 3090
+Precision
+float32
+Input
+RGB image (agentview image)
+224 × 224
+EEF position (robot0 eef pos)
+3
+EEF quaternion (robot0 eef quat)
+4
+Gripper joint position (robot0 gripper qpos)
+2
+Training
+Batch size
+128
+Number of epochs
+1000
+Steps per epoch
+100
+Learning rate
+1 × 10−4
+Weight decay (L2)
+0.0
+Optimizer
+Adam
+EMA power
+0.75
+Horizon
+Observation horizon (To)
+2
+Action horizon (Ta)
+3
+Prediction horizon (Tp)
+8
+Frame stack
+2
+Sequence length
+7
+Diffusion (DDIM)
+Training timesteps
+100
+Inference timesteps
+10
+Noise schedule
+squaredcos cap v2
+Prediction type
+ϵ-prediction
+Clip sample
+True
+Visual Encoder
+Backbone
+ResNet-18
+Pooling
+SpatialSoftmax (32 keypoints)
+Feature dimension
+64
+Color jitter (brightness/contrast/saturation/hue)
+0.3
+Crop size
+202 × 202
+UNet Architecture
+Channel dimensions
+[256, 512, 1024]
+Kernel size
+5
+GroupNorm groups
+8
+Diffusion step embedding dim
+256
+Table 12: Diffusion Policy training hyperparameters.
+D.2
+π0.5 Training Details
+We built on π0.5 [3], a vision-language-action model that couples a PaliGemma backbone, consisting
+of a SigLIP [50] image encoder and a Gemma-2B language model, with a lightweight Gemma-300M
+action expert trained using a flow-matching objective. Starting from the public π0.5-base checkpoint,
+we fine-tuned the model using LoRA adapters [51] on both the backbone (rank 16) and the action
+expert (rank 32). The adapters were applied to the attention and feed-forward(FFN) modules, while
+all pretrained weights remained frozen. The policy receives a 224 × 224 third-person RGB image,
+a wrist-mounted camera image, an 8-D proprioceptive state containing the end-effector pose and
+gripper state, and a natural-language task instruction. It predicts a chunk of 10 future actions in a
+single forward pass, of which the first 8 are executed in an open-loop manner at test time. During
+29
+
+
+training, third-person observations were augmented using random cropping (scale 0.95), resizing,
+and random rotations within [−5◦, +5◦]. In addition, all camera views were augmented using color
+jitter with brightness, contrast, and saturation factors of 0.3, 0.4, and 0.5, respectively. We fine-tuned
+for 30,000 gradient steps with a batch size of 32, using the AdamW optimizer with gradient-norm
+clipping of 1.0 and a cosine learning-rate schedule that warms up over 10,000 steps to a peak of
+5 × 10−5. All training hyperparameters are summarized in Table 13.
+Hyperparameter
+Value
+Hardware
+GPUs
+1 × NVIDIA RTX PRO 6000 Blackwell
+Precision
+bfloat16
+Model
+Base model
+π0.5
+Vision-language backbone
+PaliGemma (SigLIP encoder + Gemma-2B)
+Action expert
+Gemma-300M (flow-matching)
+Adaptation
+LoRA (backbone + action expert, base weights frozen)
+LoRA target modules
+attention + FFN
+Backbone LoRA rank/alpha
+16 / 16
+Action expert LoRA rank/alpha
+32 / 32
+Training
+Training steps
+30,000
+Batch size
+32
+Optimizer
+AdamW (gradient clip 1.0)
+Learning rate
+5 × 10−5 (cosine schedule, 10k warmup)
+EMA
+disabled
+Inputs
+Input images (LIBERO)
+1 third-person camera image, 1 wrist-mounted camera image
+Input images (Real)
+1 third-person camera image
+Input image size
+224 × 224
+Proprioceptive state
+8-D: end-effector pose (3 position + 3 orientation) + 2 gripper
+Max token length
+200
+Action Prediction
+Action chunk size
+10 steps (predict 10, execute 8 open-loop at test time)
+Action dimension
+32
+Action parameterization
+delta (gripper absolute)
+Image Augmentation
+Third-person camera
+random crop(scale=0.95)+resize, rotate=[−5◦, +5◦]
+All cameras
+color jitter(brightness=0.3, contrast=0.4, saturation=0.5)
+Table 13: π0.5 training hyperparameters.
+E
+Experimental Setup
+This section provides additional details regarding the robotic manipulation tasks used throughout
+our experiments. We evaluated PRISM in both simulation and real-world environments to analyze
+dataset generation quality, policy learning capability, and generalization performance under diverse
+scene variations.
+E.1
+Simulation Experiment
+Evaluation Settings.
+In-Domain evaluates each policy in its native simulator using the same en-
+vironment generation pipeline employed during dataset creation. Specifically, for each method, we
+randomly sampled 50 environments from the 400 generated environments and evaluated the trained
+policy within the corresponding simulator (Isaac Sim [52] for PRISM and Sapien [53] for X-Sim and
+30
+
+
+Libero Experiment Tasks
+Libero Object
+Libero Goal
+Real-World Experiment Tasks
+Lift cup
+Box into basket
+Stack bowls
+Figure 18: Experiment tasks used in our evaluation.
+RoboTwin 2.0). LIBERO [39] evaluates the same policies on a standardized manipulation bench-
+mark in MuJoCo [41]. LIBERO-Plus [40] further introduces variations in object layout, camera
+viewpoint, robot initial state, lighting, background texture, sensor noise, and language instructions
+to evaluate robustness under distribution shifts. Quantitative results for all evaluation settings are
+reported in Table 1 of the main paper.
+Task Details.
+For the simulation experiments, we selected one task from each of the Object and
+Goal task categories provided in LIBERO. The selected tasks are summarized in Table 14.
+Suite
+Task
+Language Instruction
+Predicate Condition
+LIBERO-Object
+Put milk in basket
+“Put the milk into the basket.”
+In(milk, basket)
+LIBERO-Goal
+Put wine bottle on cabinet
+“Put the wine bottle on top of the cabinet.”
+On(wine bottle, cabinet)
+Table 14: Simulation tasks used in the experiments.
+Figure 18 shows the simulation environments used for each task.
+Observation.
+The observation space consists of RGB visual observations and robot propriocep-
+tive states. For visual observations, Diffusion Policy [16] receives a single third-person RGB image,
+whereas π0.5 [3] additionally utilizes wrist-mounted camera observations to provide egocentric vi-
+sual information. All RGB observations are resized to a fixed input resolution before being passed
+to the policy network.
+The proprioceptive state includes the end-effector position represented relative to the robot base
+frame and the gripper joint positions.
+For orientation representation, Diffusion Policy uses
+quaternion-based rotations, while π0.5 uses Euler angle representations.
+31
+
+
+RealSense L515
+Franka Research 3
+Figure 19: Real-world environments used in the experiments.
+Action.
+The action space is defined as continuous end-effector control commands executed in
+the simulator. Specifically, each action consists of relative end-effector translation (∆x, ∆y, ∆z),
+delta rotation represented as axis-angle increments, and a binary gripper open/close command. The
+predicted actions are executed in a closed-loop manner at every environment step.
+E.2
+Real-world Experiment
+Real-world Experimental Setup.
+The real-world experiments were conducted using a tabletop
+manipulation setup consisting of a robotic arm and an external RGB camera. The external camera
+captures the overall task environment, providing third-person visual observations during manipula-
+tion. Unlike the simulation setup, no wrist-mounted camera was used in the real-world experiments.
+The experimental environments contained various household objects including cups, bowls, baskets,
+and boxes. During evaluation, the overall scene configuration and lighting conditions were kept
+largely consistent, and only the object placement was varied across episodes. Specifically, target
+objects were placed at predefined yellow marker points by a human operator, so that the variation
+across evaluation episodes arose naturally from the human placement error around these reference
+points. This setup allowed us to assess real-world robustness under realistic positional perturbations.
+Figure 19 shows the real-world environment setup used in the experiments.
+Task Details.
+To evaluate real-world policy performance, we conducted experiments on three rep-
+resentative real-world manipulation tasks. The selected tasks are summarized in Table 15.
+Task
+Language Instruction
+Success Condition
+Lift cup
+“Lift the cup.”
+The cup is lifted more than 10 cm above the table surface.
+Box into basket
+“Put the box into the basket.”
+The box is placed inside the basket.
+Stack bowls
+“Stack the scattered bowls onto the plate.”
+Two bowls are stacked on the plate.
+Table 15: Real-world tasks used in the experiments.
+Figure 18 shows the real-world environments used for each task.
+32
+
+
+Observation.
+The observation space consists of RGB visual observations and robot proprioceptive
+states. Unlike the simulation environment, all policies in the real-world experiments used only a
+single third-person RGB camera observation as visual input. All RGB observations are resized to a
+fixed input resolution before being passed to the policy network.
+The proprioceptive state includes the end-effector position represented relative to the robot base
+frame and the gripper joint positions.
+For orientation representation, Diffusion Policy uses
+quaternion-based rotations, while π0.5 uses Euler angle representations.
+Action.
+The action space consists of continuous end-effector control commands executed on the
+real robot. Specifically, each action consists of relative end-effector translation (∆x, ∆y, ∆z), delta
+rotation represented using Euler angle increments, and a binary gripper open/close command. The
+predicted actions are executed in a closed-loop manner at every control step.
+E.3
+Effectiveness of Digital Cousin: Experimental Setup
+This subsection provides the detailed experimental setup for the digital twin versus digital cousin
+comparison reported in Section 4.3 (Table 2) of the main paper.
+Compared pipelines.
+To isolate the contribution of instance-level diversity, we compared two
+variants of the PRISM pipeline on the Box into basket task. PRISM-Twin is a modified version
+of the pipeline that reconstructs a single digital twin scene that closely mirrors the target environ-
+ment, so the generated dataset contains no instance-level variation across scenes. PRISM-Cousin is
+the unmodified pipeline, which reconstructs digital cousin scenes by retrieving visually and ge-
+ometrically similar assets, yielding instance-level diversity in objects and layout across scenes.
+Both pipelines used identical settings for everything except scene construction, and both produced
+datasets of the same size, so any performance difference could be attributed to the twin-versus-
+cousin scene design rather than to dataset scale. We fine-tuned π0.5 separately on each dataset and
+evaluated the resulting policies in the real world.
+Datasets.
+The top row of Figure 20 shows the scenes from which the two datasets are generated.
+The PRISM-Twin dataset is generated entirely from the single digital twin scene, so its samples share
+a nearly identical appearance and object configuration. The PRISM-Cousin dataset is generated from
+digital cousin scenes and therefore exhibits diversity in object instances and background appearance
+across demonstrations.
+Evaluation environments.
+We evaluated both policies in three real-world environments, shown
+in the bottom row of Figure 20. The target environment matches the scene that the digital twin was
+reconstructed from. The two variant environments replace the objects and background appearance
+with previously unseen instances to probe generalization beyond the reconstructed scene.
+Evaluation protocol.
+For the target environment we ran 10 trials. For each of the two variant
+environments we ran 5 trials, giving 10 trials in the variant setting in total. A trial was counted as a
+success when the box was placed inside the basket. The success rates obtained under this protocol
+are reported in Table 2 of the main paper.
+F
+Extended Experimental Results & Analysis
+F.1
+Data Generation Efficiency
+Because PRISM generates all demonstrations directly in simulation, the dataset is produced without
+any human teleoperation, and the only real cost is the computation time of the pipeline. We report
+this time separately for each task, following the procedure described in Section B. PRISM produces a
+dataset in three phases: (i) scene generation, which reconstructs 4 digital cousin scenes from a single
+RGB-D image of the workspace; (ii) demonstration generation, in which a VLM-TAMP solver
+33
+
+
+PRISM-Cousin 
+PRISM-Twin 
+Variant Environment - 1
+Target Environment
+Variant Environment - 2
+Dataset Scene
+Real-World Experiment Environment
+Figure 20: Experimental setup for the digital twin versus digital cousin comparison. Top (Dataset
+Scene): representative scenes from which the two datasets are generated; PRISM-Twin uses a single
+digital twin scene of the target environment, whereas PRISM-Cousin uses a diverse digital cousin
+scene with different objects and background. Bottom (Real-World Experiment Environment):
+the three real-world environments used for evaluation; the target environment matches the recon-
+structed scene, while the two variant environments change the objects and background appearance.
+synthesizes task-completing trajectories on each scene; and (iii) dataset construction, which expands
+each trajectory into many demonstrations by replaying it under randomized appearance. For every
+task we keep 10 trajectories per scene and replay each one 10 times, producing 400 demonstrations
+per task. Scene generation produces all 4 scenes in a single run, whereas demonstration generation
+and dataset construction process the 4 scenes in parallel (one process per scene); all reported times
+are actual elapsed times. We describe each phase in turn, using the Put milk in basket task as a
+running example, and Table 19 at the end of this subsection summarizes the per-task cost across all
+tasks.
+Phase 1: Scene generation.
+From a single RGB-D image of the workspace, PRISM reconstructs
+4 digital cousin scenes in three internal steps: (1) real-world extraction, which detects and segments
+the objects in the input image and recovers their geometry; (2) digital cousin matching, which
+retrieves, for each detected object, the most similar assets from a CAD database; and (3) scene
+composition, which places the retrieved assets into 4 randomized scene layouts. All 4 scenes are
+produced in a single run. Table 16 reports the time of each step for every task. The cost was
+dominated by digital cousin matching and ranged from a few minutes for the real-world tasks to
+about 1.2 hours for the wine task, where many candidate assets must be compared.
+Phase 2: Demonstration generation.
+For each scene, the VLM-TAMP solver attempts to gener-
+ate trajectories and keeps the 10 shortest task-completing ones, yielding 40 kept trajectories across
+34
+
+
+Task
+Step 1: Extraction
+Step 2: Cousin matching
+Step 3: Composition
+Total
+Simulation tasks
+Put milk in basket
+∼3 min
+∼15 min
+∼3 min
+∼21 min
+Put wine bottle on cabinet
+∼3.6 min
+∼66 min
+∼4.1 min
+∼74 min
+Real-world tasks
+Lift cup
+∼0.4 min
+∼1.8 min
+∼2.2 min
+∼4.4 min
+Box into basket
+∼0.4 min
+∼3.1 min
+∼2.4 min
+∼5.9 min
+Stack bowls
+∼0.6 min
+∼5.6 min
+∼3.0 min
+∼9.2 min
+Table 16: Scene-generation time per task, broken into the three internal steps (real-world extraction,
+digital cousin matching, scene composition). All 4 digital cousin scenes are produced in a single
+run, so these times are not multiplied by the number of scenes.
+the 4 scenes. Each attempt took about 90 seconds on average. For the milk task, every attempt
+succeeded (100% success rate); for harder tasks some attempts failed to find a feasible plan, so the
+success rate was lower, while at least 10 trajectories per scene still succeeded and were kept. Be-
+cause the 4 scenes ran at the same time, this phase finished in about 30 minutes. Table 17 reports
+the per-task success rate and time.
+Task
+Success rate
+Avg. time / attempt
+Total time
+Simulation tasks
+Put milk in basket
+100%
+∼90 s
+∼30 min
+Put wine bottle on cabinet
+92.3%
+∼190 s
+∼63 min
+Real-world tasks
+Lift cup
+100%
+∼74 s
+∼25 min
+Box into basket
+97.5%
+∼133 s
+∼49 min
+Stack bowls
+77.5%
+∼182 s
+∼73 min
+Table 17: Demonstration-generation time per task. For each task, the VLM-TAMP solver runs on
+the 4 scenes in parallel and keeps the 10 shortest task-completing trajectories per scene (40 in total).
+“Success rate” is the fraction of attempts that produce a task-completing trajectory, and “Total time”
+is the parallel elapsed time (the slowest of the 4 processes).
+Phase 3: Dataset construction.
+Each of the 40 kept trajectories is then replayed 10 times while
+only the visual appearance (e.g., background texture) is changed; the robot motion itself stays the
+same. This produces 100 demonstrations per scene and 400 demonstrations in total. Each replay
+took about 107 seconds on average, and all 400 replays succeeded (no failed demonstrations). Since
+this phase reuses trajectories that were already produced in the demonstration-generation phase, no
+new planning is needed. With the 4 scenes running at the same time, this phase took about 3 hours.
+Table 18 reports the per-task time.
+Task
+Demonstrations
+Avg. time / demo
+Total time
+Simulation tasks
+Put milk in basket
+400
+∼107 s
+∼3.1 h
+Put wine bottle on cabinet
+400
+∼69 s
+∼2.2 h
+Real-world tasks
+Lift cup
+400
+∼42 s
+∼1.2 h
+Box into basket
+400
+∼114 s
+∼3.3 h
+Stack bowls
+400
+∼180 s
+∼5.3 h
+Table 18: Dataset-construction time per task. Each of the 40 kept trajectories is replayed 10 times
+under randomized appearance, yielding 400 demonstrations; all replays succeed (100%, no failed
+demonstrations). The 4 scenes are processed in parallel (100 demonstrations each), and “Total time”
+is the parallel elapsed time (the slowest of the 4 processes).
+35
+
+
+Total time.
+Summing the three phases, generating the full set of 400 demonstrations for the milk
+task took about 3.9 hours (21 minutes of scene generation, 30 minutes of demonstration generation,
+and 3 hours of dataset construction), which was roughly 35 seconds per demonstration on average.
+Across all tasks the total ranged from about 1.7 hours (Lift cup) to 6.6 hours (Stack bowls), as
+summarized in Table 19. The whole process runs automatically and needs no human supervision, so
+the total time can be further reduced simply by using more parallel processes.
+Task
+Success rate
+Scene gen. (min)
+Demo. gen. (h)
+Dataset constr. (h)
+Total (h)
+Simulation tasks
+Put milk in basket
+100%
+∼21
+∼0.5
+∼3.1
+∼3.9
+Put wine bottle on cabinet
+92.3%
+∼74
+∼1.1
+∼2.2
+∼4.5
+Real-world tasks
+Lift cup
+100%
+∼4
+∼0.4
+∼1.2
+∼1.7
+Box into basket
+97.5%
+∼6
+∼0.8
+∼3.3
+∼4.2
+Stack bowls
+77.5%
+∼9
+∼1.2
+∼5.3
+∼6.6
+All 5 tasks
+93.5%
+∼114
+∼4.0
+∼15.1
+∼21
+Table 19: Per-task data generation cost across the three phases of the PRISM pipeline; each task
+yields 400 demonstrations. “Success rate” is the demonstration-generation (VLM-TAMP) success
+rate, i.e. the fraction of attempts that produce a task-completing trajectory. Scene generation pro-
+duces all 4 scenes in a single run, while demonstration generation and dataset construction process
+the 4 scenes in parallel. “Total” sums the three phases. The bottom row aggregates over all five
+tasks; when the tasks are generated concurrently on separate machines, the wall-clock is bounded
+by the slowest task (∼6.6 hours). The entire process is automatic and requires no human teleopera-
+tion.
+End-to-end cost.
+Overall, PRISM turns a single RGB-D image into 400 task demonstrations in
+roughly 2 to 7 hours of fully autonomous computation per task (Table 19), with no human teleop-
+eration at any stage. The cost is dominated by dataset construction, which simply replays already-
+solved trajectories and is therefore embarrassingly parallel; since every phase scales across scenes
+and processes, the end-to-end time can be reduced further given additional compute, making large-
+scale dataset generation practical. Aggregated over all five tasks (bottom row of Table 19), PRISM
+produced 2,000 demonstrations at an overall success rate of 93.5%, for a combined ∼21 hours of
+compute that dropped to about 6.6 hours when the tasks were generated concurrently on separate
+machines.
+F.2
+LIBERO Generalization
+This section provides detailed results for the LIBERO-Plus generalization experiments reported in
+Table 1 of the main paper. We evaluated the generalization capability of our method using a sub-
+set of the perturbation settings from LIBERO-Plus [40], a systematic robustness benchmark for
+Vision-Language-Action models. LIBERO-Plus extends the LIBERO benchmark [39] by introduc-
+ing controlled perturbations across seven dimensions including object layout, camera viewpoints,
+robot initial states, language instructions, lighting conditions, background textures, and sensor noise
+to expose generalization weaknesses that are otherwise hidden under standard evaluation protocols.
+In our experiments, we focused on four perturbation dimensions, and each policy was evaluated on
+two tasks: Put milk in basket and Put wine bottle on cabinet, across three data settings: RoboTwin
+2.0, X-Sim, and Ours (PRISM-generated data).
+• Light: variations in illumination intensity, direction, and color.
+• Background: changes in table and scene textures.
+• Noise: photometric distortions such as motion blur, Gaussian blur, and fog.
+• Layout: addition of confounding objects and displacement of target objects.
+Figure 21 illustrates representative test scenes for the Put milk in basket task across the four pertur-
+bation dimensions, and Table 20 reports the success rates under each perturbation dimension, along
+with the overall average.
+36
+
+
+Background 
+Light
+Noise
+Layout
+Figure 21: Visualization of the test scenes for the Put milk in basket task used in the LIBERO-
+Plus generalization experiments. We show representative perturbations across the four perturbation
+dimensions: Light (variations in illumination intensity, direction, and color), Background (changes
+in table and scene textures), Noise (photometric distortions such as motion blur, Gaussian blur,
+and fog), and Layout (addition of confounding objects and displacement of target objects). These
+perturbations expose generalization weaknesses that remain hidden under the standard evaluation
+protocol.
+Model
+Data
+Light
+Background
+Noise
+Layout
+Total
+Put milk in basket
+π0.5
+RoboTwin 2.0
+24.00
+21.88
+12.82
+28.89
+21.90
+X-Sim
+68.00
+43.80
+2.60
+28.90
+35.83
+Ours
+96.00
+90.60
+28.20
+55.60
+67.60
+Diffusion
+Policy
+RoboTwin 2.0
+84.00
+50.00
+0.00
+0.00
+33.50
+X-Sim
+8.00
+3.12
+0.00
+0.00
+2.78
+Ours
+92.00
+40.62
+5.13
+4.44
+35.55
+Put wine bottle on cabinet
+π0.5
+RoboTwin 2.0
+3.57
+0.00
+2.63
+6.80
+3.25
+X-Sim
+50.00
+34.15
+78.95
+54.54
+54.41
+Ours
+85.70
+61.00
+0.00
+61.40
+52.03
+Diffusion
+Policy
+RoboTwin 2.0
+25.00
+4.90
+13.16
+65.91
+27.24
+X-Sim
+0.00
+0.00
+0.00
+2.30
+0.58
+Ours
+17.90
+53.70
+23.70
+40.90
+34.05∗
+∗This value differs from the main paper (28.8) due to a calculation error. The value
+reported here is correct.
+Table 20: LIBERO-Plus generalization results across perturbation dimensions. Success rates (%)
+are reported for each data setting and policy. RoboTwin 2.0 and X-Sim denote existing data sources;
+Ours denotes PRISM-generated data.
+F.3
+Generalization in Real-world
+Lift cup
+Box into basket
+Stack bowls
+PRISM
+100.0
+80.0
+50.0
+Table 21: Task success rate of PRISM in variant
+environments across all three real-world tasks.
+While Section 4.1 of the main paper evaluates
+generalization in simulation through LIBERO-
+Plus, and Section 4.3 of the main paper pro-
+vides a limited generalization evaluation in the
+real world restricted to the Box into basket task,
+a comprehensive assessment of real-world gen-
+37
+
+
+eralization across all tasks has not been pre-
+sented. To address this, we extended the variant environment evaluation to the remaining two real-
+world tasks, Lift cup and Stack bowls, following the same protocol as Section 4.3 of the main paper.
+For each task, we fine-tuned π0.5 on PRISM-generated datasets and evaluated the resulting policy
+over 10 trials in a variant environment with different objects and background appearances from those
+seen during training. As shown in Table 21, PRISM maintained consistent performance across all
+three real-world tasks under variant conditions, demonstrating that the instance-level diversity intro-
+duced by digital cousin scenes supports generalization not only in simulation but also across a broad
+range of real-world manipulation tasks.
+F.4
+Failure Case Taxonomy
+Scene Generation.
+When generating a scene from an image, if occlusion occurs on an object,
+the occluded portion renders the point cloud of that object inaccurate, which can in turn place the
+object in an inappropriate state when it is rescaled. Additionally, if the captured image does not
+provide a view sufficient to obtain the 3D bounding box, for example when only one face of the
+object is visible, the point cloud of the object likewise cannot be properly reconstructed, so the
+object fails to be placed correctly in the scene. Moreover, when an asset in the asset library is itself
+not well initialized to an upright orientation, it is imported as-is and may therefore be spawned into
+the simulation in a misaligned state, as illustrated in Figure 22.
+(a) Misaligned object 1
+(b) Scene with the misaligned ob-
+ject
+(c) Scene with the misaligned ob-
+ject
+(d) Misaligned object 2
+(e) Scene with the misaligned ob-
+ject2
+(f) Scene with the misaligned ob-
+ject2
+Figure 22: (a) Misaligned object 1. (b), (c) Simulation scene with misaligned object. (d) Misaligned
+object 2. (e),(f) Simulation scene with misaligned object2.
+Demonstration Generation.
+When generating a trajectory for a task, the VLM must convert the
+task instruction into an action sequence. Because the bounding boxes of objects are drawn on the
+camera image and the action sequence is constructed based on them, an occluded object, particu-
+larly an object directly relevant to the task, can lead to an incorrect action sequence, causing the
+demonstration trajectory generation to fail.
+38
+
+
+G
+Example Prompts
+PRISM queries a vision-language model (VLM) in two phases, described below in pipeline order:
+digital cousin scene generation (Section G.1) and demonstration generation (Section G.2). In all
+prompts, fields enclosed in { } are instantiated per object and per scene; all other text is fixed, and
+each query is decoded at a low temperature (0-0.1) for reproducibility.
+G.1
+Scene Generation Prompt
+Scene generation uses the GAIA digital cousin pipeline, which turns a single RGB-D image into a
+simulated scene in three steps. Step 1 (Real-World Extraction) parses the image into a scene graph
+of objects, their articulation, and how each is supported (floor vs. wall). Step 2 (Digital Cousin
+Matching) selects, per object, the simulator asset and orientation that best match the observation.
+Step 3 (Simulated Scene Generation) composes the assets into a physically consistent scene; it
+is fully procedural and issues no VLM query, so the prompts below cover only Steps 1 and 2.
+Besides the instruction text reproduced here, each call also receives the relevant images (the scene,
+the target’s bounding box and mask, and the candidate wall masks or asset snapshots).
+Step 1: Real-World Extraction.
+Step 1 incrementally builds the scene graph through a sequence
+of VLM queries: it captions each detected object (1a, Figure 23), selects the best caption for every
+segmented object (1b, Figure 24), identifies wall and backsplash planes (1c, Figure 25), decides
+how each object is mounted (1d, Figure 26) and against which wall it is aligned (1e, Figure 27), and
+counts the doors and drawers of articulated objects (1f, Figure 28).
+You are an expert in image captioning.
+### Task ###
+Given an image, output a Python-style list of all visible objects.
+Each object should be described clearly and specifically enough to distinguish it from other different categories 
+of objects in the scene.
+### Rules ###
+1. Use names that correctly reflect the object's category.
+  - It's fine to use general names like 'mug', 'pan', 'plate', or 'bowl'.
+  - But do NOT collapse different categories into one term.
+    (e.g., do NOT label 'orange juice carton', 'sauce bottle', and 'water bottle' all as 'bottle').
+2. Add ONLY the details necessary to distinguish object types.
+  Do NOT include minor appearance details (e.g., cap color, shape variation, small texture differences).
+  Example: use 'plastic bottle', not 'plastic bottle with white cap'.
+3. List each object instance separately if they differ in type.
+4. Treat each object as one unit (e.g., 'cabinet', not 'door').
+5. Count only visible openable doors/drawers (cabinet(3 doors & 2 drawers)).
+6. Ignore walls, floors, windows, ceiling items; include wall-mounted objects.
+7. Do not hallucinate objects not present in the image.
+8. Output only the list, no explanation.
+### Example Outputs ###
+[mug, stainless frying pan, wooden cabinet(2 doors)]
+[orange juice carton, plastic bottle, cutting board]
+[laptop, mouse, office chair]
+# User message (with scene image)
+Now please provide a list of all objects ([object1, object2, ...]) visible in the image below
+Prompt - Step 1a: Object Captioning
+Figure 23: Step 1a: Object captioning. The VLM enumerates the objects present in the workspace
+image and produces a short caption for each.
+39
+
+
+You are an expert in object captioning.
+### Task Overview ###
+The user will show you a scene, a target object in the scene highlighted by a bounding box, and the mask of the 
+target object in the scene where only the target object is shown in its original color and all other objects are 
+masked as black pixels.
+Next, the user will give you a list of object captions, each describing one or multiple objects in the scene. Your 
+task is to select the best caption from this list that most accurately describes the target object.
+### Special Requirements ###
+1. If multiple captions could be correct, choose the one that most accurately describes the target object.
+2. Select a caption for the entire object. For instance, if the target object is a cabinet with doors, choose 'cabinet' 
+instead of 'door'. Similarly, if the object is a plant in a jar, choose 'plant' instead of 'jar'.
+3. Focus on the target object.
+  (1) There may be occlusions or nearby objects included in the bounding box and the mask. Ensure that you 
+caption the intended object, not the occluding or adjacent one.
+  (2) In the object mask, the target object is shown in its original color while all other objects are masked as 
+black. Please focus on the target object.
+ (3) Each bounding box and mask refers to only one target object, and the box usually centers at the target 
+object.
+4. If the target object is heavily occluded, you can use your common sense to infer the most likely caption of 
+the target object.
+5. Only select a caption from the provided list. Do not create any new caption that is not in the list.
+6. Provide only the most appropriate caption, without any explanation.
+Example output: banana
+# User message (with scene image, object mask, bounding-box image)
+The list of object captions of the scene is: {object_list}.
+Now please select the best caption from the list for the target object.
+Prompt - Step 1b: Per-Object Caption Selection
+Figure 24: Step 1b: Per-object caption selection. Given several candidate captions for a single
+segmented object, the VLM selects the one that best matches its appearance.
+Step 2: Digital Cousin Matching.
+For each extracted object, Step 2 retrieves the best-matching
+simulator asset, using separate prompts for rigid (2a, Figure 29) and articulated (2b, Figure 30)
+objects, and then selects the asset orientation matching the object’s pose in the camera frame (2c,
+Figure 31).
+Step 3: Simulated Scene Generation.
+The selected assets and the support/alignment relations
+from Steps 1-2 are composed into the final scene by a deterministic procedure (placement, support
+and collision resolution, and physics settling); this step uses no prompt.
+G.2
+Demonstration Generation Prompt
+To synthesize demonstrations automatically, PRISM queries the VLM inside the VLM-TAMP loop
+using a two-step prompting scheme. The VLM is given the task goal together with a collage im-
+age of the scene, in which object names and bounding boxes are annotated. In the first step, the
+VLM produces a high-level plan expressed in natural language (Figure 32). In the second step, this
+natural-language plan is grounded into a sequence of symbolic primitive actions drawn from a fixed
+action library (Figure 33). The grounded action sequence is then handed to the task-and-motion
+planner, and the resulting plan is replayed under randomized object poses and robot initial joint
+configurations to produce the recorded demonstrations. In the prompts below, fields enclosed in { }
+are instantiated per task and per scene, while all remaining text is fixed. Figure 34 shows a concrete
+instantiation and the corresponding VLM outputs for the representative Put milk in basket task.
+40
+
+
+You are an expert in indoor design and plane fitting.
+The user will provide an image and a mask. Your task is to determine if the mask is a wall or backsplash in the 
+original image.
+### Task Description ###
+I will provide an image showing a scene, and a mask where only the target wall or backsplash is shown in its 
+original color, while all other objects are masked as black.
+Your task is to distinguish if the mask is part of a wall or backsplash. If yes, return y; If no, return n.
+### Special Requirements ###
+Pay attention to the following:
+1. Pixels with their original color are pixels belonging to the mask, while black pixels are outside the mask.
+2. It is fine if the mask contains pixels belonging to another wall or other objects, but if more than half of the 
+mask contains pixels of other objects, please return n.
+3. The mask does not need to include a whole wall/backsplash. As long as it includes a part of a wall 
+/backsplash without including a significant part of other objects, please return y.
+### Example Outputs ###
+Example output (If the mask is part of a wall/backsplash): y
+Example output (If the mask is not part of a wall/backsplash): n
+Now take a deep breath and begin!
+Prompt - Step 1c: Wall / Backsplash Identification
+Figure 25: Step 1c: Wall and backsplash identification. The VLM determines which candidate
+planar regions correspond to walls or backsplashes.
+41
+
+
+You are an expert in indoor design, orientation estimation, and plane fitting.
+### Task Description ###
+The user will present an image showing a scene from the real world, with an object highlighted by a bounding 
+box. The user wants to reconstruct this scene in a simulator, so it's crucial to determine whether the object is 
+installed/fixed on wall/backsplash or not.
+An object is either installed/fixed on wall (e.g., a picture hung on a wall, a kitchen cabinet installed on a 
+backsplash) or not (e.g., a table put on the floor, a coffee machine on a table).
+The user will sequentially show you masks of each wall/backsplash plane in the scene. Regard each 
+wall/backsplash as a whole plane, not only the proportion covered by the mask.
+Classify the target object based on the following two options:
+Type 1: If the target object is installed/fixed on a wall/backsplash's plane, return 'wall' followed by the index of 
+the plane(s) the object is installed/fixed on. If installed on multiple walls, return the indices separated by a 
+comma, e.g., 'wall1,wall3'.
+Type 2: If the target object is not installed/fixed on the wall/backsplash's plane (it rests on the floor or other 
+objects), return 'floor'.
+### Special Requirements ###
+1. Use common sense: fridges are rarely fixed on a wall, whereas cabinets could fit either type; objects placed 
+on top of other objects (tables, countertops) are rarely fixed on a wall.
+2. For objects with doors and drawers (cabinets, wardrobes, refrigerators), check if the back is installed on a 
+wall/backsplash plane even when the contact is occluded.
+3. Treat each wall/backsplash as an entire 3D plane; the contact area may not be visible in the mask.
+4. Objects of the same category placed closely usually share the same installation type.
+5. Provide the most appropriate answer without explanation.
+### Example Outputs ###
+Example output of Type 1 (Installed/fixed on a single wall): wall1
+Example output of Type 1 (Installed/fixed on more than one walls): wall2,wall3
+Example output of Type 2 (Not installed/fixed on a wall): floor
+Prompt - Step 1d: Mount-Type Classification (wall vs. floor)
+Figure 26: Step 1d: Mount-type classification (wall vs. floor). The VLM decides whether each
+object is supported by the floor or mounted on a wall.
+42
+
+
+You are an expert in indoor design, orientation estimation, distance estimation, and plane fitting.
+Your task is to determine if an object in a scene is both aligned with and makes physical contact with one or 
+multiple walls or backsplashes in the scene.
+### Task Description ###
+I will provide a real world image where an object is highlighted by a bounding box, and the caption and mask 
+of the same object. I will then present masks of each wall or backsplash plane.
+Consider each wall/backsplash as an entire 3D plane, not just the portion shown.
+Case 1: If the target object is both aligned with and touches a wall/backsplash plane, return 'wall' followed by 
+the index of the plane the object makes physical contact with (e.g., 'wall1,wall3' at the corner of two walls).
+Case 2: Otherwise, return 'floor'. If an object is positioned along a wall but does not contact it, or contacts but is 
+not aligned with it (e.g., only a corner contacts), return 'floor'.
+### Technical Interpretation ###
+'An object is aligned with a wall' means the normal vector of one of the faces of the object is the same as the 
+wall's normal vector.
+### Special Considerations ###
+1. Consider a wall/backsplash as a single but entire 3D plane.
+2. An object can be aligned with a wall but not touch it; only return walls the object makes physical contact 
+with.
+3. Criteria for physical contact: if other objects lie between the target and the wall, or there is visible distance to 
+the wall, do not return that wall.
+4. Under occlusion, infer from common sense whether the back face contacts the wall behind it (common for 
+wardrobes, refrigerators, cabinets).
+5. Large furniture (sofa, refrigerators, cabinets, wardrobes) is more often aligned with and touching
+walls.
+6. Only objects with a clear concept of 'faces' and a roughly cuboid shape (cabinets, fridges, microwave ovens) 
+can be Case 1; objects like bowls, cups, or flowers should not.
+7. Be very careful with small movable objects (cups, apples, bags of chips); resizing them toward the wall 
+could produce unrealistic shapes.
+8. The index of wall/backsplash planes starts from 0. Provide the most appropriate answer without explanation.
+### Example Outputs ###
+Example output: wall1
+Example output: wall1,wall3
+Example output: floor
+Prompt - Step 1e: Wall-Alignment Classification
+Figure 27: Step 1e: Wall-alignment classification. For wall-mounted objects, the VLM determines
+which wall the object is aligned against.
+43
+
+
+You are an expert in indoor design, and articulated furniture design.
+Your task is to count the number of doors (revolute) and drawers (prismatic) of an object/furniture.
+I will give you an image showing a scene where an object is highlighted by a bounding box, and the mask of 
+the object. Tell me how many doors (revolute joint, that can rotate around an axis) and drawers (prismatic joint, 
+that can slide along a direction) the target object has.
+When counting, pay attention to the following:
+1. Do not count closely positioned doors/drawers as one single door/drawer: 
+  E.g.(1). Two doors next to each other horizontally with opposite open direction are two doors, not one.
+  E.g.(2). Do not regard several drawers stacked vertically or horizontally as a single drawer.         
+As long as a door or a drawer can be opened independently from others, it is a separate door or drawer.
+2. A child link cannot be a door and a drawer at the same time. When unsure, choose the most likely one.
+3. Please give the most appropriate answer without explanation.
+Example output: (3 doors & 3 drawers)
+Example output: (2 doors & 1 drawers)
+Example output: (0 doors & 2 drawers)
+Example output: (2 doors & 0 drawers)
+Prompt - Step 1f: Door / Drawer Counting
+Figure 28: Step 1f: Door and drawer counting. For each articulated object, the VLM counts its
+doors and drawers.
+You are an expert in indoor design and feature matching.
+The user will present an image showing a real-world scene, an object of interest, and a list of candidate assets 
+in a simulator. Select the most geometrically similar asset as a digital twin of the real-world object. In other 
+words, choose a digital twin for the target object ({caption}).
+### Special Requirements ###
+1. I have full control over these assets as a whole: I can reorient, reposition, and rescale them, change the 
+relative ratios of length/width/height, adjust the texture, or relight them -- but only the entire object, not its 
+parts.
+2. When the target object is partially occluded, observe its visible parts and infer its full geometry.
+3. The candidate asset snapshots are taken with a black background, so attend carefully to dark-colored assets.
+4. Consider which asset, after being modified, resembles the target object most closely. Geometry (shape) 
+similarity after modification is much more critical than appearance similarity.
+5. Consider not only the overall shape but also key features and affordances of the category (e.g., whether a 
+mug has a handle and which candidate's handle is most similar).
+6. Return only the index of the most suitable asset's snapshot (an integer from 1 to n). Do not include 
+explanations.
+Example output: 2
+Example output: 6
+Example output: 1
+Prompt - Step 2a: Rigid Asset Selection
+Figure 29: Step 2a: Rigid asset selection. From a set of candidate simulator assets, the VLM
+selects the one that best matches a rigid object in the observation.
+44
+
+
+You are an expert in indoor design and feature matching.
+The user will present an image showing a real-world scene, an object of interest, and a list of candidate assets 
+in a simulator. Select the most geometrically similar asset as a digital twin of the target object ({caption}).
+### Special Requirements ###
+I have full control over these assets as a whole (reorient, reposition, rescale, change ratios, adjust texture, 
+relight), but only the entire object, not its parts. I cannot split a door/drawer into two, merge two into one, or 
+transform a door into a drawer or vice versa. The assets are taken with a black background.
+The {caption} is an articulated object, meaning it has doors, or drawers, or both. When selecting the best asset, 
+pay close attention to:
+1. Which asset has a similar doors/drawers layout as the target object.
+2. Handle type of each door/drawer.
+3. After modification, which asset has the most similar (ideally identical) arrangement of drawers and doors as 
+the target object, in terms of relative size and location. Geometry similarity after modification is much more 
+critical than appearance similarity.
+4. Please ensure you return a valid index (an integer from 1 to n).
+5. Return only the index of the most suitable asset's snapshot. Do not include any explanation.
+Example output: 4
+Prompt - Step 2b: Articulated Asset Selection
+Figure 30: Step 2b: Articulated asset selection. The VLM selects the best-matching simulator
+asset for an articulated object.
+You are an expert in orientation estimation and feature matching.
+### Task Description ###
+The user will present a real-world scene with an object highlighted by a bounding box, and the mask of the 
+same object. This object is represented in a simulator by a digital-twin asset that can be re-oriented (rotated 
+around its local z axis) and rescaled. Select the orientation of the asset, from the candidate orientations, that 
+best matches the orientation of the real target object in the camera frame (from the viewer's point of view).
+### Special Considerations ###
+1. There might be other objects in the image. Focus on the target object.
+2. Select the best orientation in the camera frame. If the image is taken from a 45 degree lateral view from the 
+left of the target's frontal face, select the orientation observed from the same view; if the target is angled 
+left/right, select the orientation angled the same way; if it faces the camera, select the orientation facing the 
+camera.
+3. The candidates may not have a perfect orientation. Select the nearest one.
+4. First identify common features of the asset and the target that define 'orientation' (e.g., the frontal face of a 
+cabinet, the back of a chair, the handle of a spoon).
+5. Parts may be occluded; use partially observable features or common sense to determine orientation.
+6. Consider only orientation, not rescaling.
+7. Return only the index of the most suitable orientation without explanations. The index of candidate 
+orientations starts from 0.
+Example output: 4
+Prompt - Step 2c: Orientation Matching
+Figure 31: Step 2c: Orientation matching. The VLM selects the asset orientation that matches the
+object’s pose in the camera frame.
+45
+
+
+Prompt -- Stage 1: Natural-Language Action Planning
+Plan a short sequence of actions that accomplishes the following goal:
+{goal}.
+Respond with detailed but simple instructions in English. Each line must
+consists of only one action, where objects mentioned must be items from
+the following list:
+{candidate_objects}
+Currently, you can see the following objects:
+{visible_objects}
+You are a static robot with one arm. You must obey the following
+commonsense rules:
+1. You must have at least one empty hand before you can pick up an object or open or close a joint.
+2. When you sprinkle or pour something into a container, there must not be objects placed on top of the 
+container.
+3. You can only take actions on objects that you can see.
+4. If you cannot see an object, it may be behind a door or inside drawer.
+5. If you cannot see the inside of a space, you must open its door or drawer before you can pick objects from it 
+or place objects inside it.
+The accompanying image is a collage of two images depicting a scene with a robot. There are different sets of 
+annotations of object names with object bounding boxes drawn on the images.
+Prompt - Stage 1: Natural-Language Action Planning
+Figure 32: Step 1: Natural-language action planning. Given the task goal and the annotated scene
+image, the VLM is asked to produce a short, single-action-per-line plan that only references objects
+from the provided candidate list.
+46
+
+
+Translate the each of the listed actions in English into a formal language defined by the following primitive actions. 
+Each action in English may correspond to multiple primitive actions:
+actions =
+[
+pick(<obj>): it contains one argument. The robot must have an empty hand to pick up an object.
+place(<obj>, <surface>): it contains two arguments.
+sprinkle(<obj>, <container>): it contains two arguments. There must be no object placed on top of the container.
+stir(<container>, <obj>): it contains two arguments. There must be no object placed on top of the container.
+chop(<obj>, <utensil>): it contains two arguments.
+open(<joint>): it contains one argument.
+close(<joint>): it contains one argument.
+nudge(<door>): it contains one argument. This action is applied to open a door even wider.
+turn-on(<knob>): turning on a stove knob, it contains one argument.
+turn-off(<knob>): turning off a stove knob, it contains one argument.
+turn-on(<handle>): turning on a faucet handle, it contains one argument.
+turn-off(<handle>): turning off a faucet handle, it contains one argument.
+],
+The above actions include argument types. Please use the objects in the respective types:
+{typed_object_groups}
+Return the actions in a list and give no explanation.
+Note that:
+1. The arguments shouldn’t include robot parts, e.g., ’arm’, ’gripper’.
+2. If a new object not mentioned in the set of objects is used as an argument, name it the same as the object that 
+constitutes it the most and exists in the given list of objects.
+3. If one action cannot be translated into the above set, skip that action.
+Prompt - Stage 2: Symbolic Action Grounding
+Figure 33: Step 2: Symbolic action grounding. The natural-language plan from Step 1 is translated
+into a sequence of typed primitive actions selected from a fixed action library, using only the objects
+listed under their respective argument types.
+# Stage 1 input (instantiated fields)
+{goal} = "Pick up the milk and place it in the basket"
+{candidate_objects} = [’wickerbasket0’, ’wickerbasket0::wickerbasket0 surface’, ’tin0’, ’cardboardfoodboxcart0’, 
+’milkcartontin0’, ’cardboardfoodboxmilkcarton0’, ’milkcarton01’]
+# Stage 1 output (natural-language plan)
+1. Open the door to the space where the milk is located.
+2. Look for the milk carton.
+3. Pick up the milk carton.
+4. Move towards the wicker basket.
+5. Place the milk carton in the wicker basket.
+# Stage 2 output (grounded primitive actions)
+[ open(<door>), pick(milkcarton01), place(milkcarton01, wickerbasket0::wickerbasket0 surface) ]
+Example - Instantiation for the ‘Put milk in basket’ task
+Figure 34: Example instantiation of the two-step prompt for the Put milk in basket task, showing
+the filled-in input fields together with the natural-language plan and the grounded primitive-action
+sequence returned by the VLM.
+47

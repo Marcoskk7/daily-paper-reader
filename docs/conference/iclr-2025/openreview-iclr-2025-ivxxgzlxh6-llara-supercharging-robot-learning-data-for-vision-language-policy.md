@@ -24,6 +24,8 @@ motivation: 将预训练视觉语言模型适配为机器人控制策略困难�
 method: 把机器人动作策略表述为视觉-文本对话，并用自动化流水线从现有行为克隆数据集生成指令微调数据。
 result: 该方法实现预训练VLM向视觉-语言-动作模型的高效迁移，放大了有限演示数据的价值。
 conclusion: 工作表明数据构造式微调可有效提升机器人视觉-语言策略学习。
+paper_media_checked: true
+reading_section: deep
 ---
 
 ## 摘要

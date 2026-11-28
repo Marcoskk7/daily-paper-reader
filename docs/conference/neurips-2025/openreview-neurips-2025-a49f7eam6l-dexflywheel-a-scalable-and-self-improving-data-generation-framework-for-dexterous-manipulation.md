@@ -24,6 +24,8 @@ motivation: 灵巧操作数据稀缺，现有采集依赖遥操作或人工工�
 method: 提出自改进闭环数据生成框架，结合模仿学习与残差强化学习从种子演示迭代扩充数据。
 result: 通过迭代循环持续丰富数据多样性，提升数据集规模与策略泛化能力。
 conclusion: 为灵巧操作提供低成本、可自我进化的可扩展数据生成方案。
+paper_media_checked: true
+reading_section: deep
 ---
 
 ## 摘要

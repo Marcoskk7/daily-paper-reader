@@ -24,6 +24,8 @@ motivation: 大规模机器人数据集建设耗费巨大，但何种数据构�
 method: 构建程序化数据生成框架，模拟传感器布置与物体类型摆放等多样性来源生成数据集。
 result: 通过系统数据集构成研究揭示影响下游策略学习的关键数据因素。
 conclusion: 为可扩展的机器人数据采集与数据集构建提供实证指导。
+paper_media_checked: true
+reading_section: deep
 ---
 
 ## 摘要

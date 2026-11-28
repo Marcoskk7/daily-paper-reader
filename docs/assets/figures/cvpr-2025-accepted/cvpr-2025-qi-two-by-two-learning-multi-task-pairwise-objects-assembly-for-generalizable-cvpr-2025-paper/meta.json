@@ -1,0 +1,62 @@
+{
+  "version": 2,
+  "extractor": "pymupdf-images",
+  "figures": [
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-qi-two-by-two-learning-multi-task-pairwise-objects-assembly-for-generalizable-cvpr-2025-paper/fig-001.webp",
+      "caption": "",
+      "page": 1,
+      "index": 1,
+      "width": 475,
+      "height": 606
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-qi-two-by-two-learning-multi-task-pairwise-objects-assembly-for-generalizable-cvpr-2025-paper/fig-002.webp",
+      "caption": "",
+      "page": 1,
+      "index": 2,
+      "width": 1262,
+      "height": 609
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-qi-two-by-two-learning-multi-task-pairwise-objects-assembly-for-generalizable-cvpr-2025-paper/fig-003.webp",
+      "caption": "",
+      "page": 3,
+      "index": 3,
+      "width": 1194,
+      "height": 738
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-qi-two-by-two-learning-multi-task-pairwise-objects-assembly-for-generalizable-cvpr-2025-paper/fig-004.webp",
+      "caption": "",
+      "page": 4,
+      "index": 4,
+      "width": 1069,
+      "height": 800
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-qi-two-by-two-learning-multi-task-pairwise-objects-assembly-for-generalizable-cvpr-2025-paper/fig-005.webp",
+      "caption": "",
+      "page": 5,
+      "index": 5,
+      "width": 2040,
+      "height": 1112
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-qi-two-by-two-learning-multi-task-pairwise-objects-assembly-for-generalizable-cvpr-2025-paper/fig-006.webp",
+      "caption": "",
+      "page": 7,
+      "index": 6,
+      "width": 861,
+      "height": 653
+    },
+    {
+      "url": "assets/figures/cvpr-2025-accepted/cvpr-2025-qi-two-by-two-learning-multi-task-pairwise-objects-assembly-for-generalizable-cvpr-2025-paper/fig-007.webp",
+      "caption": "",
+      "page": 8,
+      "index": 7,
+      "width": 1704,
+      "height": 1151
+    }
+  ]
+}

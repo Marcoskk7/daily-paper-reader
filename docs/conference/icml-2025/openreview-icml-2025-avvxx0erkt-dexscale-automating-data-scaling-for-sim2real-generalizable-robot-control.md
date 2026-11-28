@@ -24,6 +24,8 @@ motivation: 通用机器人控制依赖大规模训练数据，但真实采集�
 method: 提出 DexScale 数据引擎，自动进行技能仿真与规模扩展，并通过集成设计保障仿真技能用于可部署操作策略学习。
 result: 实验表明，该引擎能大规模生成可用仿真数据，并提升仿真到现实的泛化机器人控制性能。
 conclusion: DexScale 为机器人数据扩展提供了自动化引擎，说明仿真数据经合理设计可支撑可部署策略学习。
+paper_media_checked: true
+reading_section: deep
 ---
 
 ## 摘要

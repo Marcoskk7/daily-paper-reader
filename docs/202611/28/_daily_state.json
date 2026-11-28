@@ -1,0 +1,121 @@
+{
+  "date": "20261128",
+  "date_label": "",
+  "generated_at": "2026-11-28 02:10:47 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2611.32260v1",
+      "route": "202611/28/2611.32260v1-egoloaf-learning-humanoid-loco-manipulation-from-egocentric-demonstrations-with-hand-object-affordances",
+      "title": "EgoLoAF: Learning Humanoid Loco-Manipulation from Egocentric Demonstrations with Hand-Object Affordances",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "无需穿戴动捕，从第一人称人类演示中推导人形机器人移动操作训练数据",
+      "first_seen_at": "2026-11-28 02:10:47 UTC",
+      "updated_at": "2026-11-28 02:10:47 UTC"
+    },
+    {
+      "paper_id": "2611.32353v1",
+      "route": "202611/28/2611.32353v1-any2act-scaling-in-context-robot-learning-from-heterogeneous-demonstrations",
+      "title": "Any2Act: Scaling In-Context Robot Learning from Heterogeneous Demonstrations",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "将异构示范改写为执行机器人格式以扩展上下文学习数据",
+      "first_seen_at": "2026-11-28 02:10:47 UTC",
+      "updated_at": "2026-11-28 02:10:47 UTC"
+    },
+    {
+      "paper_id": "2611.28411v1",
+      "route": "202611/28/2611.28411v1-scaleevals-scaling-generalist-policy-evaluation-through-reset-free-autonomous-play",
+      "title": "ScaleEvals: Scaling Generalist Policy Evaluation through Reset-Free Autonomous Play",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "可扩展无重置策略评估，自动生成场景任务与轨迹",
+      "first_seen_at": "2026-11-28 02:10:47 UTC",
+      "updated_at": "2026-11-28 02:10:47 UTC"
+    },
+    {
+      "paper_id": "2611.29873v1",
+      "route": "202611/28/2611.29873v1-promix-efficient-data-mixture-optimization-for-robotic-imitation-via-proxy-reference-dro",
+      "title": "ProMix: Efficient Data Mixture Optimization for Robotic Imitation via Proxy-Reference DRO",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "优化数据混合以实现可扩展的机器人数据集构建",
+      "first_seen_at": "2026-11-28 02:10:47 UTC",
+      "updated_at": "2026-11-28 02:10:47 UTC"
+    },
+    {
+      "paper_id": "2611.30149v1",
+      "route": "202611/28/2611.30149v1-leadvla-learning-follower-aware-route-execution-for-robot-leading",
+      "title": "LeadVLA: Learning Follower-Aware Route Execution for Robot Leading",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "构建虚幻引擎闭环数据生成基础设施用于策略训练与评测",
+      "first_seen_at": "2026-11-28 02:10:47 UTC",
+      "updated_at": "2026-11-28 02:10:47 UTC"
+    },
+    {
+      "paper_id": "2611.31901v1",
+      "route": "202611/28/2611.31901v1-prewam-exploring-the-design-of-latent-future-prediction-for-world-action-modeling",
+      "title": "PreWAM: Exploring the Design of Latent Future Prediction for World-Action Modeling",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "以未来预测作为策略学习监督的世界-动作模型",
+      "first_seen_at": "2026-11-28 02:10:47 UTC",
+      "updated_at": "2026-11-28 02:10:47 UTC"
+    },
+    {
+      "paper_id": "2611.34302v1",
+      "route": "202611/28/2611.34302v1-co-world-model-for-human-video-to-robot-transfer-via-co-constructed-shared-latent-dynamics",
+      "title": "Co-World Model for Human-Video-to-Robot Transfer via Co-Constructed Shared Latent Dynamics",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "借助共享隐动力学将人类视频转为机器人轨迹",
+      "first_seen_at": "2026-11-28 02:10:47 UTC",
+      "updated_at": "2026-11-28 02:10:47 UTC"
+    }
+  ]
+}

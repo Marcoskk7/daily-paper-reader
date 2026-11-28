@@ -1,0 +1,353 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-11-28T02:09:05.908740+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 1,
+    "deep_cap": 6,
+    "deep_selected": 1,
+    "quick_candidates": 6,
+    "quick_skim_target": 11,
+    "quick_selected": 6
+  },
+  "deep_dive": [
+    {
+      "id": "2611.32260v1",
+      "source": "arxiv",
+      "title": "EgoLoAF: Learning Humanoid Loco-Manipulation from Egocentric Demonstrations with Hand-Object Affordances",
+      "abstract": "Training humanoid vision-language-action (VLA) models relies heavily on costly real-robot teleoperation. Recent efforts convert egocentric human demonstrations into humanoid training data. However, most methods still require wearable motion trackers and leave important hand-object interaction cues implicit. Many also mix in real-robot teleoperation data for VLA post-training. These dependencies limit scalable data collection, while implicit interaction cues make precise contact harder to learn. To overcome these limitations, we propose EgoLoAF, the first paradigm to derive all training data for humanoid loco-manipulation directly from egocentric demonstrations without wearable motion trackers. We post-train the VLA on the converted data alone, without real-robot teleoperation demonstrations, and use explicit hand-object interaction cues to guide action generation. Specifically, to obtain humanoid action targets, we estimate torso motion from recorded camera poses and reconstruct both hand trajectories from video. From the same recording, we use each hand's current pose relative to the object to represent hand-object affordances. During post-training, we inject these affordances into the action expert through cross-attention while keeping the vision-language backbone frozen. Additionally, we release 128,400 egocentric demonstration episodes spanning 1,000 hours and 1,284 tasks, together with converted humanoid action trajectories and rendered robot-view observations. Across four real-world tasks, EgoLoAF nearly achieves teleoperation performance (73.1 vs. 74.4 in mean Task Progress Score), while achieving a mean 4.03 times improvement in data-collection efficiency.",
+      "authors": [
+        "Yiming Zeng",
+        "Jiangyuxuan Dai",
+        "Yuheng Na",
+        "Tan Zhu Xuan",
+        "Zihan Lin",
+        "Xinfang Qi",
+        "Shijian Zhang",
+        "Chengqi Shi",
+        "Yihan Kuang",
+        "Zhide Zhong",
+        "Junjie He",
+        "Junfeng Li",
+        "Zimu Han",
+        "Naipeng Li",
+        "Haoang Li"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-24T09:31:55+00:00",
+      "link": "https://arxiv.org/pdf/2611.32260v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "derives humanoid loco-manipulation training data from egocentric human demonstrations without motion trackers",
+      "llm_evidence_cn": "无需穿戴动捕，从第一人称人类演示中推导人形机器人移动操作训练数据",
+      "llm_evidence": "无需穿戴动捕，从第一人称人类演示中推导人形机器人移动操作训练数据",
+      "canonical_evidence": "无需穿戴动捕，从第一人称人类演示中推导人形机器人移动操作训练数据",
+      "llm_tldr_en": "EgoLoAF removes wearable trackers and real-robot teleoperation from humanoid VLA training by deriving all loco-manipulation data from egocentric human demonstrations and explicitly modeling hand-object affordances for precise contact learning.",
+      "llm_tldr_cn": "人形机器人视觉-语言-动作模型依赖昂贵的真机遥操作数据，现有从第一人称人类演示转换数据的方法仍需穿戴式动捕且手物交互线索隐式。EgoLoAF 首次在不使用穿戴动捕的情况下，从第一人称演示中直接推导人形机器人移动操作的全部训练数据，并显式利用手物可供性。该方法缓解了真机数据依赖和交互线索不足的问题，提升了精确接触学习能力，为可扩展的人形机器人数据生成与策略后训练提供了新范式。",
+      "llm_tldr": "人形机器人视觉-语言-动作模型依赖昂贵的真机遥操作数据，现有从第一人称人类演示转换数据的方法仍需穿戴式动捕且手物交互线索隐式。EgoLoAF 首次在不使用穿戴动捕的情况下，从第一人称演示中直接推导人形机器人移动操作的全部训练数据，并显式利用手物可供性。该方法缓解了真机数据依赖和交互线索不足的问题，提升了精确接触学习能力，为可扩展的人形机器人数据生成与策略后训练提供了新范式。",
+      "llm_title_zh": "EgoLoAF：利用手物可供性从第一人称演示学习人形机器人移动操作",
+      "llm_motivation_cn": "人形机器人视觉-语言-动作模型训练依赖昂贵真机遥操作，现有第一人称演示转换方法仍需动捕且交互线索隐式。",
+      "llm_method_cn": "提出 EgoLoAF，从第一人称演示直接推导人形移动操作训练数据，并引入手物可供性。",
+      "llm_result_cn": "无需穿戴动捕和真机遥操作数据即可后训练视觉-语言-动作模型，并改善精确接触学习。",
+      "llm_conclusion_cn": "为可扩展的人形机器人数据生成与策略学习提供新范式。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "methods for scalable robot data collection, augmentation, and dataset construction",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2611.32353v1",
+      "source": "arxiv",
+      "title": "Any2Act: Scaling In-Context Robot Learning from Heterogeneous Demonstrations",
+      "abstract": "Robot in-context learning (ICL) enables a policy to perform unseen tasks by following contextual demonstrations, without task-specific fine-tuning. This is increasingly valuable as large language models reasoning at low frequency can specify tasks through demonstrations and delegate high-frequency execution to such a policy. However, methods conditioned on human videos are bounded by scarce human-robot pairs, while those conditioned on robot demonstrations accept only one or two source types at limited scale. We present Any2Act, a foundation model for robot ICL. Our key insight is that a demonstration should be expressed in the camera layout and action space of the robot that performs it (the executor), not of whoever provided it (the demonstrator). This unified embodiment-grounded representation decouples learning to follow from admitting a new source. Any2Act learns to follow once, from robot-to-robot pairs that already take this form in 1.2M real trajectories spanning 10K tasks. Human videos, simulation, UMI, and other robots are then translated into this representation, and source-routed adapters trained on only a few hundred pairs each absorb the residual gap while the pretrained model stays frozen. For long horizons, a training-free tracker feeds only the demonstration window around the executor's progress, bounding the context and rolling back to redo failed steps. From a single demonstration, Any2Act achieves 57.5% success on unseen tasks without fine-tuning, exceeding VLAs fine-tuned on 50 demonstrations per task; other demonstrators retain 74-91% of the success achieved with the executor's own demonstrations.",
+      "authors": [
+        "Ziang Ren",
+        "Zifan Wang",
+        "Zhuoyang Li",
+        "Benhao Qin",
+        "Haoyang Li",
+        "Qingtao Liu",
+        "Xuchuan Chen",
+        "Zekun Qi",
+        "He Wang",
+        "Yanchao Yang",
+        "Li Yi"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-24T10:28:46+00:00",
+      "link": "https://arxiv.org/pdf/2611.32353v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "scales in-context robot learning by re-expressing heterogeneous demonstrations as executor-format data",
+      "llm_evidence_cn": "将异构示范改写为执行机器人格式以扩展上下文学习数据",
+      "llm_evidence": "将异构示范改写为执行机器人格式以扩展上下文学习数据",
+      "canonical_evidence": "将异构示范改写为执行机器人格式以扩展上下文学习数据",
+      "llm_tldr_en": "Any2Act is a foundation model for robot in-context learning that expresses heterogeneous demonstrations, including human videos and multi-source robot data, in the executor robot's camera layout and action space.",
+      "llm_tldr_cn": "机器人上下文学习受限于人-机器人配对稀缺，或仅能接受一两种规模有限的示范来源。作者提出 Any2Act 基础模型，其核心思想是把示范改写为执行机器人自身的相机布局与动作空间，从而统一利用人类视频与多种机器人示范数据。该做法显著扩展了可用示范的规模，使策略无需任务特定微调即可完成未见任务，为跨具身示范数据的规模化利用提供了通用方案。",
+      "llm_tldr": "机器人上下文学习受限于人-机器人配对稀缺，或仅能接受一两种规模有限的示范来源。作者提出 Any2Act 基础模型，其核心思想是把示范改写为执行机器人自身的相机布局与动作空间，从而统一利用人类视频与多种机器人示范数据。该做法显著扩展了可用示范的规模，使策略无需任务特定微调即可完成未见任务，为跨具身示范数据的规模化利用提供了通用方案。",
+      "llm_title_zh": "Any2Act：从异构示范中扩展机器人上下文学习",
+      "llm_motivation_cn": "现有上下文学习方法受限于人-机器人配对稀缺，或示范来源单一且规模有限。",
+      "llm_method_cn": "提出 Any2Act 基础模型，把异构示范统一改写为执行机器人的相机布局与动作空间。",
+      "llm_result_cn": "在多种示范来源上实现规模化上下文学习，无需任务特定微调即可执行新任务。",
+      "llm_conclusion_cn": "为跨具身、跨来源的机器人示范数据扩展提供了通用框架。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "methods for scalable robot data collection, augmentation, and dataset construction",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2611.28411v1",
+      "source": "arxiv",
+      "title": "ScaleEvals: Scaling Generalist Policy Evaluation through Reset-Free Autonomous Play",
+      "abstract": "Real-world evaluation of generalist robot policies is bottlenecked by manual resets, human grading, and small fixed task suites with limited diagnostic coverage. We present ScaleEvals, a scalable reset-free protocol that evaluates policies through continuous physical play across a robot fleet. A VLM AutoPrompter generates scene-grounded tasks with difficulty estimates, language prompts, and skill tags, enabling performance analysis across diverse rollouts. A VLM AutoGrader assesses task progress, achieving 90.7% agreement with human graders. Scores are aggregated via a soft-win Bradley-Terry model, while tag-stratified ANOVA provides interpretable capability diagnostics. Across 3,000+ physical autonomous rollouts on DROID and YAM, ScaleEvals achieves 23.0 net rollouts/hr per station while reducing active human labor by 98%. By ranking five SOTA generalist policies, ScaleEvals correlates with held-out manual evaluation ranking on DROID (r=0.94, rho=0.90, p=0.018), and remains internally consistent on a second embodiment, YAM (r=0.839, rho=0.80). Beyond aggregate rankings, we observe behavioral compositionality: recombining verb-, skill-, and object-conditioned evidence predicts policy order on unseen prompts. Across 10 tasks and 240 prospective physical rollouts, we recover three-policy orderings of 96% pairwise concordance, demonstrating ScaleEvals can predict not just which policy leads, but where rankings reverse.",
+      "authors": [
+        "Amitoj Sandhu",
+        "Ethan Sick",
+        "Omkaar Buddhikot",
+        "Nadia Laswi",
+        "Wesley Durbano",
+        "Nadun Ranawaka",
+        "You Liang Tan"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "eess.SY"
+      ],
+      "published": "2026-11-20T23:30:00+00:00",
+      "link": "https://arxiv.org/pdf/2611.28411v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "scalable reset-free policy evaluation generating scene-grounded tasks and rollouts",
+      "llm_evidence_cn": "可扩展无重置策略评估，自动生成场景任务与轨迹",
+      "llm_evidence": "可扩展无重置策略评估，自动生成场景任务与轨迹",
+      "canonical_evidence": "可扩展无重置策略评估，自动生成场景任务与轨迹",
+      "llm_tldr_en": "ScaleEvals evaluates generalist robot policies through continuous reset-free physical play, using a VLM AutoPrompter to generate tasks and an AutoGrader to score rollouts.",
+      "llm_tldr_cn": "该文针对真实世界通用机器人策略评估受人工重置、人工评分和小规模固定任务集限制的问题，提出ScaleEvals可扩展的无重置评估协议。方法让机器人在机器人集群上持续物理玩耍，由VLM自动提示器生成有难度估计、语言指令和技能标签的场景任务，再由VLM自动评分器评估任务进度，并用软胜Bradley-Terry模型聚合分数与标签分层方差分析做能力诊断。实验在DROID与YAM上完成三千余次真实自主轨迹，自动评分与人类评分一致率达90.7%。该工作为机器人策略评估提供了可扩展且具诊断力的数据生成与评测范式。",
+      "llm_tldr": "该文针对真实世界通用机器人策略评估受人工重置、人工评分和小规模固定任务集限制的问题，提出ScaleEvals可扩展的无重置评估协议。方法让机器人在机器人集群上持续物理玩耍，由VLM自动提示器生成有难度估计、语言指令和技能标签的场景任务，再由VLM自动评分器评估任务进度，并用软胜Bradley-Terry模型聚合分数与标签分层方差分析做能力诊断。实验在DROID与YAM上完成三千余次真实自主轨迹，自动评分与人类评分一致率达90.7%。该工作为机器人策略评估提供了可扩展且具诊断力的数据生成与评测范式。",
+      "llm_title_zh": "ScaleEvals：通过无重置自主玩耍扩展通用策略评估",
+      "llm_motivation_cn": "真实环境中的通用机器人策略评估受人工重置、人工评分和固定小任务集限制，诊断覆盖不足。",
+      "llm_method_cn": "作者提出无重置的持续物理玩耍评估协议，用VLM自动生成带标签的任务并用VLM自动评分，结合软胜模型与方差分析聚合结果。",
+      "llm_result_cn": "在DROID与YAM上完成三千余次自主轨迹，自动评分与人类评分一致率达90.7%。",
+      "llm_conclusion_cn": "该工作提供了可扩展、具能力诊断力的机器人策略评估与数据生成框架。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "papers on generating robot data for learning and evaluation",
+      "matched_requirement_id": "req-1",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.29873v1",
+      "source": "arxiv",
+      "title": "ProMix: Efficient Data Mixture Optimization for Robotic Imitation via Proxy-Reference DRO",
+      "abstract": "Vision-Language-Action (VLA) models excel in open-world manipulation, yet their performance often saturates when training data are naively pooled across heterogeneous robots, tasks, and environments. Distributionally robust data mixture optimization, exemplified by Re-Mix, can recover much of this performance, but its weight search requires training full-scale policies twice on the entire corpus, placing it out of reach for most laboratories. We present ProMix, a compute-efficient instantiation of the proxy-reference DRO recipe for robotic imitation learning: a 15M-parameter proxy learns per-domain sampling weights by minimizing worst-case excess loss against a frozen reference model, and the learned weights transfer, without re-tuning, to VLA backbones up to 7B parameters. We further provide, to our knowledge, the first controlled analysis of the reference model's role in robotic DRO, showing that removing it induces over-pessimism toward noisy, low-quality domains (-3.8% average and -14.3% worst-domain success rate), and that entropy regularization is needed to prevent weight collapse. Evaluated on 9500 real-world episodes from the Open-X Embodiment dataset, ProMix improves the average success rate over uniform mixing from 68.4% to 76.2%, matching Re-Mix within evaluation noise while reducing mixture-optimization cost to a backbone-independent 11 GPU-hours - versus 16 GPU-hours at the 50M comparison scale and 192 GPU-hours at 7B for full-scale searches - with a +17.1% absolute gain on the worst-case domain.",
+      "authors": [
+        "Qie Sima",
+        "Wei Xue",
+        "Yike Guo"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-23T01:06:14+00:00",
+      "link": "https://arxiv.org/pdf/2611.29873v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "optimizes data mixture for scalable robotic dataset construction",
+      "llm_evidence_cn": "优化数据混合以实现可扩展的机器人数据集构建",
+      "llm_evidence": "优化数据混合以实现可扩展的机器人数据集构建",
+      "canonical_evidence": "优化数据混合以实现可扩展的机器人数据集构建",
+      "llm_tldr_en": "ProMix learns per-domain sampling weights via a small proxy model for robotic imitation data mixtures, matching Re-Mix performance at far lower compute for scalable dataset curation.",
+      "llm_tldr_cn": "针对VLA模型在异构机器人数据朴素混合时性能饱和的问题，ProMix提出一种计算高效的代理-参考分布鲁棒优化方法，用小规模代理模型学习各领域的采样权重并迁移到全规模训练。实验表明其能以远低于Re-Mix的算力达到相近的模仿学习效果。该工作使实验室级别的数据混合与数据集构建更具可行性。",
+      "llm_tldr": "针对VLA模型在异构机器人数据朴素混合时性能饱和的问题，ProMix提出一种计算高效的代理-参考分布鲁棒优化方法，用小规模代理模型学习各领域的采样权重并迁移到全规模训练。实验表明其能以远低于Re-Mix的算力达到相近的模仿学习效果。该工作使实验室级别的数据混合与数据集构建更具可行性。",
+      "llm_title_zh": "ProMix：基于代理-参考DRO的高效机器人模仿数据混合优化",
+      "llm_motivation_cn": "异构机器人数据朴素混合会使VLA模型性能饱和，而现有混合优化算力开销过高。",
+      "llm_method_cn": "ProMix用小型代理模型学习各领域采样权重，并通过冻结参考模型实现权重迁移。",
+      "llm_result_cn": "以远低于Re-Mix的算力取得相近的模仿学习性能提升。",
+      "llm_conclusion_cn": "为可扩展的机器人数据混合与数据集构建提供了低成本方案。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "methods for scalable robot data collection, augmentation, and dataset construction",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.30149v1",
+      "source": "arxiv",
+      "title": "LeadVLA: Learning Follower-Aware Route Execution for Robot Leading",
+      "abstract": "Robot leading requires executing a route while continuously adapting to a designated follower. Existing robot-leading systems often mediate follower understanding and physical route execution through explicit states, planners, or modular interfaces; directly learning this coupling through end-to-end trajectory prediction can instead entangle route execution with follower response. We introduce LeadVLA, a structured multimodal policy that preserves the route as an explicit Path reference while learning a Pace for route progress and a Residual for local follower- and scene-conditioned adaptation. To make this problem trainable and measurable, we develop LeadInfra, a configurable Unreal Engine-based closed-loop data-generation infrastructure from which we instantiate an approximately 4M-sample training corpus, and LeadBench, a standardized benchmark with 108 fully held-out closed-loop episodes. LeadVLA achieves the highest task success (39.6%) among evaluated robot policies on LeadBench while maintaining strong route fidelity and follower responsiveness, and transfers to unseen real-world environments without real-world policy fine-tuning. Project Page: https://louiszengCN.github.io/LeadVLA_PAGE/",
+      "authors": [
+        "Tianle Zeng",
+        "Hanjing Ye",
+        "Bingyi Xia",
+        "Yuchen Zhou",
+        "Zibo Zhang",
+        "Yufei Huang",
+        "Yonggen Ling",
+        "Hong Zhang"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.CV"
+      ],
+      "published": "2026-11-23T06:57:07+00:00",
+      "link": "https://arxiv.org/pdf/2611.30149v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "Unreal Engine closed-loop data-generation infrastructure built to train and evaluate the policy",
+      "llm_evidence_cn": "构建虚幻引擎闭环数据生成基础设施用于策略训练与评测",
+      "llm_evidence": "构建虚幻引擎闭环数据生成基础设施用于策略训练与评测",
+      "canonical_evidence": "构建虚幻引擎闭环数据生成基础设施用于策略训练与评测",
+      "llm_tldr_en": "LeadVLA learns follower-aware robot leading with an explicit Path reference plus learned Pace and Residual, and introduces LeadInfra, a configurable Unreal Engine closed-loop data-generation infrastructure for training and evaluation.",
+      "llm_tldr_cn": "机器人引导需要在执行路线时持续适应被引导者，现有系统依赖显式状态与模块化接口。作者提出LeadVLA结构化多模态策略，将路线保留为显式路径参考，同时学习进度节奏与局部残差以适应跟随者与场景。为支撑训练与评测，作者构建了基于虚幻引擎的闭环数据生成基础设施LeadInfra。该工作同时贡献了策略结构与可配置数据生成平台。",
+      "llm_tldr": "机器人引导需要在执行路线时持续适应被引导者，现有系统依赖显式状态与模块化接口。作者提出LeadVLA结构化多模态策略，将路线保留为显式路径参考，同时学习进度节奏与局部残差以适应跟随者与场景。为支撑训练与评测，作者构建了基于虚幻引擎的闭环数据生成基础设施LeadInfra。该工作同时贡献了策略结构与可配置数据生成平台。",
+      "llm_title_zh": "LeadVLA：面向机器人引导的跟随者感知路线执行学习",
+      "llm_motivation_cn": "机器人引导中路线执行与跟随者响应易被耦合，现有模块化系统难以端到端学习。",
+      "llm_method_cn": "提出LeadVLA策略，以显式路径参考配合学习到的节奏与残差，并搭建虚幻引擎闭环数据生成平台。",
+      "llm_result_cn": "借助LeadInfra生成的闭环数据，策略可同时刻画路线执行与跟随者适应。",
+      "llm_conclusion_cn": "显式路径加残差的结构化策略与可配置数据生成设施为机器人引导研究提供基础。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "methods for scalable robot data collection, augmentation, and dataset construction",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.31901v1",
+      "source": "arxiv",
+      "title": "PreWAM: Exploring the Design of Latent Future Prediction for World-Action Modeling",
+      "abstract": "World-action models combine action generation with future prediction, allowing visual transitions to serve as supervision for policy learning. Our controlled study of prediction spaces shows that spatially structured semantic features support better overall generalization under visual perturbations and make motion information more readily recoverable from learned predictive representations. Building on these observations, we introduce PreWAM, a world-action model that organizes future supervision around state changes in a prediction space defined by pretrained DINO features. Specifically, Residual World Prediction jointly learns source-relative changes and their resulting future states to emphasize dynamic information while preserving future-state semantics. Temporal-Scale Prediction conditions world queries on temporal distance to capture both short-term local motion and longer-horizon state evolution. These predictive objectives jointly shape a shared vision-language backbone with action supervision during pretraining and downstream policy learning. Experiments across the LIBERO benchmark family, SimplerEnv, RoboTwin 2.0, and real-world robotic manipulation demonstrate strong manipulation performance and improved generalization and robustness under diverse distribution shifts.",
+      "authors": [
+        "Wan Chi",
+        "Sen Li",
+        "Zihang Cui",
+        "Chuqin Huang",
+        "Yunlong Wang",
+        "Nanshan Deng",
+        "Yanjun Huang"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-24T03:59:44+00:00",
+      "link": "https://arxiv.org/pdf/2611.31901v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "world-action model using future prediction as supervision for policy learning",
+      "llm_evidence_cn": "以未来预测作为策略学习监督的世界-动作模型",
+      "llm_evidence": "以未来预测作为策略学习监督的世界-动作模型",
+      "canonical_evidence": "以未来预测作为策略学习监督的世界-动作模型",
+      "llm_tldr_en": "PreWAM is a world-action model that organizes future supervision around state changes in a DINO-feature prediction space, improving policy generalization and making motion recoverable.",
+      "llm_tldr_cn": "针对世界-动作模型中未来预测空间设计影响策略泛化的问题，本文开展受控研究并提出PreWAM。该方法在预训练DINO特征定义的预测空间中组织未来监督，用残差世界预测联合学习源相对变化与未来状态，以突出动态信息。研究显示空间结构化的语义特征在视觉扰动下泛化更好且更易恢复运动信息。该工作为利用未来预测监督驱动策略学习提供了设计依据。",
+      "llm_tldr": "针对世界-动作模型中未来预测空间设计影响策略泛化的问题，本文开展受控研究并提出PreWAM。该方法在预训练DINO特征定义的预测空间中组织未来监督，用残差世界预测联合学习源相对变化与未来状态，以突出动态信息。研究显示空间结构化的语义特征在视觉扰动下泛化更好且更易恢复运动信息。该工作为利用未来预测监督驱动策略学习提供了设计依据。",
+      "llm_title_zh": "PreWAM：探索世界-动作建模中的潜在未来预测设计",
+      "llm_motivation_cn": "世界-动作模型的预测空间设计如何影响策略泛化尚不明确。",
+      "llm_method_cn": "在DINO特征预测空间中组织未来监督，用残差世界预测联合学习变化与未来状态。",
+      "llm_result_cn": "空间结构化语义特征在视觉扰动下泛化更好，运动信息更易恢复。",
+      "llm_conclusion_cn": "为以未来预测作为策略监督的世界-动作模型设计提供依据。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "embodied data generation for robot policy learning",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.34302v1",
+      "source": "arxiv",
+      "title": "Co-World Model for Human-Video-to-Robot Transfer via Co-Constructed Shared Latent Dynamics",
+      "abstract": "Human videos are abundant and cheap to obtain, whereas robot trajectories remain scarce and costly, making zero-shot skill transfer from a single human demonstration an appealing route to scalable robot learning. Existing methods, however, either retarget human-specific geometry or match only static visual goals, and thus stumble over the cross-embodiment dynamics mismatch and the ungrounded action execution. We present the Co-World Model (CoWM), a predictive framework jointly optimized from paired yet unsynchronized human and robot streams. To bridge the cross-embodiment dynamics gap, CoWM disentangles each observation into a shared object-relation state and embodiment-specific context. It aligns latent actions across embodiments using effect-swap and action-sensitivity objectives,such that actions are matched by their predicted effects on the manipulated objects rather than by embodimentdependent kinematics. For grounded execution, a phase-aware receding-horizon controller estimates demonstration progress, projects the inferred human action prior onto the robot action-support density, and translates the resulting latent dynamics into executable robot commands. Extensive experiments in simulation and on two physical robot platforms demonstrate the effectiveness of CoWM, its cross-platform generalizability, and the contribution of each component. See the demo video in the supporting information for details.",
+      "authors": [
+        "Xuetao Li",
+        "Xuan Jiang",
+        "Chen Liu",
+        "Zhongrui Rao",
+        "Yu Ling",
+        "Hui Wang",
+        "Sheng Liu",
+        "Miao Li"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-25T12:54:52+00:00",
+      "link": "https://arxiv.org/pdf/2611.34302v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "transfers human videos into robot trajectories via shared latent dynamics",
+      "llm_evidence_cn": "借助共享隐动力学将人类视频转为机器人轨迹",
+      "llm_evidence": "借助共享隐动力学将人类视频转为机器人轨迹",
+      "canonical_evidence": "借助共享隐动力学将人类视频转为机器人轨迹",
+      "llm_tldr_en": "CoWM learns co-constructed shared latent dynamics from unsynchronized human and robot videos to enable zero-shot skill transfer from a single human demo to robot trajectories.",
+      "llm_tldr_cn": "该文针对机器人轨迹稀缺昂贵、而人类视频丰富廉价，但跨具身动力学不匹配导致难以零样本迁移的问题，提出协同世界模型CoWM。方法从成对但不同步的人类与机器人视频流中联合优化预测模型，将观测解耦为共享的物体关系状态与具身特定上下文，并在跨具身间对齐隐动作以实现动作落地。实验表明该方法能借助单条人类演示生成可执行的机器人轨迹并完成技能迁移。其贡献在于以人类视频为源构建机器人轨迹数据，缓解了机器人数据稀缺问题。",
+      "llm_tldr": "该文针对机器人轨迹稀缺昂贵、而人类视频丰富廉价，但跨具身动力学不匹配导致难以零样本迁移的问题，提出协同世界模型CoWM。方法从成对但不同步的人类与机器人视频流中联合优化预测模型，将观测解耦为共享的物体关系状态与具身特定上下文，并在跨具身间对齐隐动作以实现动作落地。实验表明该方法能借助单条人类演示生成可执行的机器人轨迹并完成技能迁移。其贡献在于以人类视频为源构建机器人轨迹数据，缓解了机器人数据稀缺问题。",
+      "llm_title_zh": "通过共建共享隐动力学的世界模型实现人类视频到机器人的迁移",
+      "llm_motivation_cn": "机器人轨迹稀缺昂贵而人类视频丰富廉价，但跨具身动力学不匹配使单演示零样本技能迁移困难。",
+      "llm_method_cn": "作者提出协同世界模型，将观测解耦为共享物体关系状态与具身上下文，并跨具身对齐隐动作。",
+      "llm_result_cn": "实验显示该方法可从单条人类演示生成可执行的机器人轨迹并完成技能迁移。",
+      "llm_conclusion_cn": "该工作以人类视频为源构造机器人轨迹数据，为缓解机器人数据稀缺提供了新路径。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "approaches for generating robot trajectories and demonstration data",
+      "matched_requirement_id": "req-3",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-11-27</span>
+      <span class="dpr-home-dashboard-kicker">2026-11-28</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 19 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 7 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>8</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>1</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>6</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-11-27 02:41:07 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-11-28 02:10:47 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日精选19篇机器人学习前沿论文，精读8篇、速读11篇。最值得关注的是VeriTouch与DexEngine两篇满分工作，前者用可验证的视触觉世界模型提升机器人策略学习，后者将人类示范扩展为可执行的全机器人数据。建议普通读者优先浏览这两篇精读文章，理解“世界模型+数据规模化”这一当前主线。</p>
+<p>2026-11-28 日报精选 7 篇机器人学习论文，精读 1 篇、速读 6 篇，其中 EgoLoAF 获得 9.0 分，最值得关注。最值得看的是 EgoLoAF 用第一人称示范和手-物可供性学习人形机器人移动操作，以及 Any2Act 探索异构示范的上下文机器人学习。普通读者可先读 EgoLoAF，再浏览 Any2Act，其余速读论文按兴趣取舍。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">8 篇</strong>
+    <strong class="dpr-home-dashboard-count">1 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="VeriTouch: Verified Visuo-Tactile World Models that Improve Robot Policy Learning">VeriTouch: Verified Visuo-Tactile World Models that Improve Robot Policy Learning</span></li><li><span class="dpr-home-dashboard-paper-title" title="DexEngine: Scaling Human Demonstrations into Physically Executable Whole-Robot Data">DexEngine: Scaling Human Demonstrations into Physically Executable Whole-Robot Data</span></li><li><span class="dpr-home-dashboard-paper-title" title="DataForgeVLA: Fully Synthetic Manipulation Demonstrations for Vision-Language-Action Training">DataForgeVLA: Fully Synthetic Manipulation Demonstrations for Vision-Language-Action Training</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="EgoLoAF: Learning Humanoid Loco-Manipulation from Egocentric Demonstrations with Hand-Object Affordances">EgoLoAF: Learning Humanoid Loco-Manipulation from Egocentric Demonstrations with Hand-Object Affordances</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robot-data <strong>8</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robot-data <strong>1</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">11 篇</strong>
+    <strong class="dpr-home-dashboard-count">6 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="EgoStudy: How Does Scaling Egocentric Data Affect VLA and WAM Pretraining?">EgoStudy: How Does Scaling Egocentric Data Affect VLA and WAM Pretraining?</span></li><li><span class="dpr-home-dashboard-paper-title" title="Real2Worlds2Real: Scaling Self-Improving Agentic Real2Sim2Real for Robot Manipulation">Real2Worlds2Real: Scaling Self-Improving Agentic Real2Sim2Real for Robot Manipulation</span></li><li><span class="dpr-home-dashboard-paper-title" title="EmbodyAgent: Post-Training Embodied VLM Agents via Distillation, SFT, and RL">EmbodyAgent: Post-Training Embodied VLM Agents via Distillation, SFT, and RL</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Any2Act: Scaling In-Context Robot Learning from Heterogeneous Demonstrations">Any2Act: Scaling In-Context Robot Learning from Heterogeneous Demonstrations</span></li><li><span class="dpr-home-dashboard-paper-title" title="ScaleEvals: Scaling Generalist Policy Evaluation through Reset-Free Autonomous Play">ScaleEvals: Scaling Generalist Policy Evaluation through Reset-Free Autonomous Play</span></li><li><span class="dpr-home-dashboard-paper-title" title="ProMix: Efficient Data Mixture Optimization for Robotic Imitation via Proxy-Reference DRO">ProMix: Efficient Data Mixture Optimization for Robotic Imitation via Proxy-Reference DRO</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robot-data <strong>11</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robot-data <strong>6</strong></span></div>
 </section>
 </div>
 

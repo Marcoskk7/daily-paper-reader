@@ -1,0 +1,939 @@
+ProMix: Efficient Data Mixture Optimization for Robotic Imitation
+via Proxy-Reference DRO
+Qie Sima∗, Wei Xue, Yike Guo†
+Hong Kong University of Science and Technology
+Abstract—Vision-Language-Action
+(VLA)
+models
+excel
+in
+open-world manipulation, yet their performance often saturates
+when training data are naively pooled across heterogeneous
+robots, tasks, and environments. Distributionally robust data
+mixture optimization, exemplified by Re-Mix, can recover much
+of this performance, but its weight search requires training full-
+scale policies twice on the entire corpus, placing it out of reach
+for most laboratories. We present ProMix, a compute-efficient
+instantiation of the proxy-reference DRO recipe for robotic
+imitation learning: a 15M-parameter proxy learns per-domain
+sampling weights by minimizing worst-case excess loss against
+a frozen reference model, and the learned weights transfer,
+without re-tuning, to VLA backbones up to 7B parameters. We
+further provide, to our knowledge, the first controlled analysis
+of the reference model’s role in robotic DRO, showing that
+removing it induces over-pessimism toward noisy, low-quality
+domains (−3.8% average and −14.3% worst-domain success
+rate), and that entropy regularization is needed to prevent weight
+collapse. Evaluated on 9500 real-world episodes from the Open-X
+Embodiment dataset, ProMix improves the average success rate
+over uniform mixing from 68.4% to 76.2%, matching Re-Mix
+within evaluation noise while reducing mixture-optimization cost
+to a backbone-independent 11 GPU-hours—versus 16 GPU-hours
+at the 50M comparison scale and 192 GPU-hours at 7B for full-
+scale searches—with a +17.1% absolute gain on the worst-case
+domain.
+Index Terms—Vision-Language-Action model, data mixture
+optimization, distributionally robust optimization, data curation,
+imitation learning
+I. INTRODUCTION
+Vision-Language-Action (VLA) models are rapidly trans-
+forming the robotics landscape, enabling agents to execute
+complex, open-world tasks from natural language instructions.
+The impressive generalization capabilities of these foundation
+models, such as RT-1 [1], are a direct result of pre-training on
+massive, diverse multimodal datasets. Recently, the field has
+gravitated toward “general-purpose physical intelligence” with
+the emergence of the π model family [2], [3], which achieves
+state-of-the-art control through sophisticated data curation and
+distillation. Beyond proprietary efforts, open datasets such as
+Open-X [4] and DROID [5] and open models such as Open-
+VLA [6] and GR00T N1 [7] have made large-scale pre-training
+broadly accessible. However, a critical bottleneck is shifting
+from architecture to data: effectively blending heterogeneous
+data collected from disparate robots, platforms, and tasks.
+Naively pooling these domains causes performance saturation,
+and the curation recipes used by industrial labs are neither
+public nor reproducible.
+Recent research has started to bridge LLM data optimization
+and robotics. DoReMi [8] showed that in LLM pre-training,
+domain weights can be learned cheaply by a small proxy
+model trained against a frozen reference model, so that the ex-
+pensive weight search never touches the final large model. Re-
+Mix [9] ported this distributionally robust optimization (DRO)
+objective to large-scale imitation learning and demonstrated
+substantial gains over uniform and hand-tuned mixtures on
+Open-X Embodiment. However, Re-Mix’s instantiation retains
+a prohibitive cost structure: both the reference model and
+the robust proxy are trained on the full corpus at (near-)final
+policy scale, so the weight search roughly doubles the training
+budget before the final policy is even trained—a limitation
+the authors themselves highlight. Moreover, two questions
+that determine whether such methods are practical at the
+scale of modern VLA training remain unquantified. First, is
+the reference model actually load-bearing in robotics, where
+continuous action spaces and heteroscedastic demonstration
+noise dominate the loss? Without it, a standalone proxy
+may become overly pessimistic, disproportionately assign-
+ing weights to inherently chaotic or noisy trajectories rather
+than to domains with the most headroom for cross-domain
+generalization. Second, do weights learned at a small proxy
+scale transfer to the large backbones where the savings matter
+most? This transfer is asserted in prior work but has not been
+systematically measured for robotic policies.
+This paper introduces ProMix, a framework that makes
+proxy-reference data mixture optimization practical for robotic
+imitation learning. ProMix learns mixture weights with a
+15M-parameter proxy guided by a frozen, standardly-trained
+reference model, at a cost of 11 GPU-hours that is fixed
+regardless of the final backbone—under matched accounting,
+a full-scale search in our reimplementation of Re-Mix costs 16
+GPU-hours at the 50M comparison scale and 192 GPU-hours
+at the 7B scale—and transfers the learned weights, without re-
+tuning, to 50M and 7B VLA backbones. Beyond efficiency, we
+use ProMix as an experimental probe of the proxy-reference
+design itself: we provide, to our knowledge, the first controlled
+ablation of the reference model in robotic DRO, showing that
+removing it induces over-pessimism toward noisy domains
+(−3.8% average and −14.3% worst-domain success rate),
+and that an entropy regularizer on the weight simplex is
+essential to prevent weight collapse. This offers a practical path
+for researchers to achieve competitive performance without
+industrial-scale computing clusters, aligning with the industry
+arXiv:2611.29873v1  [cs.RO]  23 Nov 2026
+
+
+Fig. 1: The ProMix Framework Architecture. The pipeline consists of two stages: (Stage 1) a proxy-reference optimization
+loop that learns optimal domain weights p∗by minimizing the worst-case excess loss of a 15M trainable proxy against a
+frozen reference model; (Stage 2) single-pass training of the final VLA model using the transferred weights p∗. The entire
+mixture search costs 11 GPU-hours,whereas a full-scale Re-Mix search costs 16 GPU-hours at the 50M comparison scale and
+192 GPU-hours at 7B.
+trend toward compact yet capable models like π0.5 [3].
+Our key contributions are as follows:
+• We present ProMix, a compute-efficient proxy-reference
+framework for data mixture optimization in robotic imita-
+tion learning, which reduces mixture-optimization cost to
+a backbone-independent 11 GPU-hours—versus 16 GPU-
+hours at 50M and 192 GPU-hours at 7B (17×) for full-
+scale searches—by performing the entire search with a
+15M proxy rather than full-scale policies.
+• We provide, to our knowledge, the first controlled analy-
+sis of the reference model in robotic DRO, demonstrating
+that the excess-loss objective is essential for mitigating
+over-pessimism on noisy, heterogeneous robotic data, and
+we identify entropy regularization as the stabilizer that
+prevents weight collapse.
+• We quantify cross-scale transferability on the Open-X
+Embodiment dataset: weights learned by the 15M proxy
+consistently improve 50M and 7B VLA models, lifting
+the average success rate from 68.4% to 76.2% and the
+worst-domain rate from 51.4% to 68.5%.
+II. RELATED WORK
+A. Robotics Foundation Models and Data Efficiency
+Foundation models have enabled general-purpose agents
+to acquire complex skills from large-scale datasets. RT-1
+[1] demonstrated the potential of transformer-backed Visual-
+Language-Action (VLA) architectures, and the π model family
+(e.g., π0 [2] and π0.5 [3]) shows that sophisticated data cura-
+tion yields capable policies with a fraction of the parameters.
+Open models such as OpenVLA [6] and GR00T N1 [7],
+together with open corpora such as Open-X [4] and DROID
+[5], have made large-scale pre-training broadly accessible.
+The success of these models remains tied to how well
+heterogeneous data sources are combined. Beyond large tele-
+operation corpora such as BridgeData [10], existing data-
+efficiency efforts—synthetic data generation, distillation, and
+demonstration filtering—typically improve training efficacy
+while still treating all real-world data equally, overlooking the
+core challenge: how to optimally combine heterogeneous data
+from disparate sources. ProMix addresses this by automating
+the discovery of the most informative data blend.
+B. Distributionally Robust Learning
+Alternative approaches select training data online—via cur-
+riculum sequencing or active human-in-the-loop queries—but
+require interaction or iterative labeling that does not scale to
+large-scale pre-training.
+Theoretically, our approach is grounded in Distributionally
+Robust Optimization (DRO), which minimizes worst-case loss
+over an uncertainty set to guard against distribution shift,
+here applied in its group-level form over predefined training
+domains. Recent work on distributionally robust imitation
+learning [11] has highlighted the necessity of DRO to han-
+dle data heterogeneity-induced shifts. ProMix operationalizes
+these insights through a scalable proxy-reference framework.
+In noisy robotics environments, the reference model converts
+the objective from absolute worst-case loss to an excess loss,
+which we show empirically is the difference between robust
+optimization and over-pessimistic weight collapse.
+C. Data Pruning and Demonstration-Level Curation
+To handle the scale of robotics datasets, researchers have
+explored selection and pruning to improve efficiency. At the
+demonstration level, DemInf [12] ranks individual trajectories
+
+
+by mutual-information estimates and achieves consistent gains,
+while quality filtering and subsetting have been used to reduce
+training costs. Such methods may, however, discard data
+from minority domains or outlier tasks, potentially harm-
+ing out-of-distribution robustness. Domain-level mixing and
+demonstration-level pruning are orthogonal: ProMix retains
+the entire dataset but dynamically re-weights domains, ensur-
+ing that high-variance minority domains contribute appropri-
+ately to generalization, and is complementary to trajectory-
+level curation.
+D. Data Mixture Optimization (DMO)
+The concept of learning an optimal data mixture (DMO)
+originated in LLM pre-training. DoReMi [8] introduced the
+canonical recipe: a lightweight proxy model is trained with
+group DRO against a frozen reference model trained on a
+uniform mixture, minimizing worst-case excess loss, and the
+resulting weights transfer to much larger models. Follow-up
+LLM work refined this recipe: Data Mixing Laws [13] fits
+parametric scaling laws that predict the loss of unseen mix-
+tures, and RegMix [14] fits a regression over small-scale runs
+to predict large-model performance under unseen mixtures.
+These alternatives require training multiple candidate mixtures
+to fit the mixture–performance model; ProMix instead requires
+a single proxy–reference pair whose search cost is independent
+of the final backbone.
+In robotics, Re-Mix [9] successfully ported DoReMi’s
+excess-loss DRO to imitation learning, showing large gains
+over uniform and human-selected weights on Open-X. How-
+ever, its instantiation leaves two gaps that matter for VLA-
+scale training. First, the reference model and the robust proxy
+are trained on the full corpus at (near)final policy scale,
+so computing the weights roughly doubles the total training
+budget – the authors themselves flag this two-pass cost as a
+key limitation and call for cheaper alternatives. Second, the
+paper asserts but does not measure transfer of weights across
+model scales, and provides no ablation isolating the reference
+model’s contribution in the robotic setting. ProMix closes both
+gaps: it performs the entire search with a 15M proxy and
+frozen reference (11 GPU-hours, versus 16–192 GPU-hours
+for full-scale searches at 50M–7B under matched conventions),
+provides to our knowledge the first controlled study of the
+reference model’s role in robotic DRO, and quantifies cross-
+scale transfer up to a 7B backbone. We additionally identify
+entropy regularization on the weight simplex as a practical
+necessity—without it, the weights collapse onto a few noisy
+domains, a failure mode we characterize empirically.
+III. PROBLEM FORMULATION
+Our objective is to train a large-scale Vision-Language-
+Action (VLA) model, denoted as θ, on a heterogeneous dataset
+D. The dataset is composed of N distinct data domains, such
+as different robot embodiments or task categories, represented
+as D = {D1, D2, . . . , DN}. Each domain Di consists of a set
+of demonstrations (s, a, l), where s is the state (image), a is
+the action, and l is the language instruction.
+In standard imitation learning, the model is trained by min-
+imizing a re-weighted empirical risk over the entire dataset:
+min
+θ
+N
+X
+i=1
+αiLDi(θ)
+(1)
+where LDi(θ) =
+1
+|Di|
+P
+(s,a,l)∈Di L(θ; s, a, l) is the average
+behavior cloning loss for domain Di, and the mixture coeffi-
+cients αi are set either uniformly (αi = 1/N) or proportionally
+to the domain size (αi ∝|Di|); we evaluate both choices as
+baselines in Section V. However, this approach often leads
+to performance saturation, as domains with massive but low-
+quality demonstrations may dominate the gradient, causing the
+model to underperform on smaller or more challenging ”long-
+tail” domains.
+To achieve robustness across heterogeneous sources, we
+frame data mixture optimization as a Distributionally Robust
+Optimization (DRO) problem. Instead of minimizing the
+average loss, DRO aims to minimize the worst-case loss across
+all possible domain mixtures; in Eq. (2) below, the uncertainty
+set is the simplex over the N training domains (group DRO),
+so the adversary re-weights whole domains rather than perturb-
+ing individual samples, which keeps the inner maximization
+tractable at dataset scale. However, a naive DRO objective
+(e.g., minθ maxp
+P piLDi(θ)) in robotics often fails because
+it over-prioritizes domains that are inherently difficult or noisy,
+rather than those where the model has the most room for
+improvement; we quantify this failure mode in Section V-B.
+To address this, we define the optimization objective using
+excess loss relative to a reference model θref. The goal is
+to find sampling weights p = [p1, . . . , pN] that minimize the
+worst-case regret across domains:
+min
+θ max
+p∈∆
+N
+X
+i=1
+pi · (LDi(θ) −LDi(θref))
+(2)
+where ∆= {p ∈RN | PN
+i=1 pi = 1, pi ≥0} is the
+probability simplex. The term LDi(θref) serves as a baseline
+for the ”achievable” performance on domain Di. By mini-
+mizing the difference, the model focuses on domains where
+the current policy significantly lags behind the reference,
+effectively mitigating over-pessimism toward inherently noisy
+data.
+Remark 1 (Excess loss redirects the worst case toward
+learnable domains). Consider two domains. Domain A is
+dominated by irreducible demonstration noise: no policy can
+push its loss below 0.90, and both the reference and the current
+proxy sit at this floor, LA(θR) = LA(θP ) = 0.90. Domain
+B is learnable: the reference achieves LB(θR) = 0.50, the
+proxy currently sits at LB(θP ) = 0.60, and a loss of 0.20 is
+attainable. Absolute-worst-case weighting assigns all mass to
+A (0.90 > 0.60)—a domain on which no model can improve—
+and starves B of gradient. Excess-loss weighting assigns all
+mass to B (excess +0.10 on B versus 0 on A), i.e., to the
+domain with genuine headroom. High absolute loss therefore
+signals noise rather than headroom; only the excess loss
+
+
+separates the two, which is the failure mode we quantify in
+Section V-B.
+Solving Eq. (2) directly for a large VLA model is computa-
+tionally prohibitive. Our proposed ProMix framework decou-
+ples this process by using a lightweight proxy model θproxy
+to learn the optimal weights p∗, which are then transferred to
+the final large-scale model.
+IV. METHODOLOGY
+Our proposed ProMix framework introduces a two-stage
+training pipeline designed to optimize data efficiency in large-
+scale robotic learning. The first stage, which requires minimal
+computation, learns the optimal data mixture weights using
+a lightweight proxy-reference architecture. The second stage
+uses these learned weights to efficiently train the final, large-
+scale VLA model. This decoupling is motivated by observa-
+tions in LLM pre-training [8] that relative domain difficulties
+identified by compact models often remain consistent when
+scaling to larger architectures; Section V tests this assumption
+directly for robotic imitation.
+A. The Proxy-Reference Framework
+Central to our approach is the Proxy-Reference Frame-
+work, designed to efficiently learn optimal data mixture
+weights without the prohibitive cost of training large VLA
+models repeatedly. This framework operates on the principle
+that the performance of a small, lightweight model serves as
+a reliable proxy for a much larger model, especially when
+evaluating the relative learning progress across heterogeneous
+data domains. We define three core components: a Reference
+Model (θR), a Proxy Model (θP ), and a Final Model (θL).
+1) VLA Model Architecture: Both the Reference Model
+and the Proxy Model utilize a compact, shared VLA architec-
+ture with approximately 15M trainable parameters (the frozen
+encoders are excluded from this count) optimized for process-
+ing high-frequency robotics data. For a given demonstration
+(s1:T , a1:T , l), the model predicts the next action sequence.
+The architecture comprises:
+1) Vision Encoder: A pre-trained EfficientNet-B0 processes
+a history of k = 6 images (st−k, . . . , st) to extract
+visual features, which are projected to a dimensionality
+of dmodel = 384.
+2) Language
+Encoder: A frozen, pre-trained T5-Base
+model encodes the natural language instruction l into a
+set of language tokens.
+3) Transformer Decoder: A 6-layer cross-attention decoder
+processes the visual and language tokens. It attends to
+both visual features and language tokens to produce a
+fused, multi-modal representation. An action head pre-
+dicts the action sequence (at+1, . . . , at+m) for the next
+m timesteps, treating the continuous action space via
+discretization to handle multi-modality.
+2) Reference Model: The Reference Model (θR) serves as
+a stable performance benchmark. Trained once on the entire
+dataset D using a uniform data mixture, its parameters are
+subsequently frozen. Its primary role is to provide a baseline
+for the ”inherent difficulty” of each domain Di. In robotic
+imitation, certain domains (e.g., noisy human demonstrations)
+exhibit naturally higher losses. By using θR to calculate excess
+loss, we prevent the optimization from over-prioritizing these
+”unlearnable” noisy domains, a critical distinction from stan-
+dard DRO that ensures the proxy model focuses on domains
+with the highest potential for improvement.
+The reference checkpoint is taken after a fixed budget of
+100,000 optimization steps. The same checkpoint-selection
+rule is used for every seed, and the reference remains frozen
+throughout proxy training.
+3) Proxy Model: The Proxy Model (θP ) is the core of
+our optimization. It shares an identical architecture with θR
+but begins with a fresh initialization to learn the optimal data
+mixture weights p. Training uses per-domain mini-batches on
+an NVIDIA H100 GPU: each iteration samples one batch of
+128 from every domain (N×128 samples per iteration), so that
+each per-domain excess loss is estimated on an independent,
+equally sized batch, and the mixture weights enter only
+through pi in the loss and in the weight update. In each training
+iteration:
+1) Forward Pass: Each per-domain batch Bi is passed
+through θP to compute ℓP
+i = L(θP ; Bi) and through the
+frozen θR to compute ℓR
+i = L(θR; Bi), detached from
+the gradient graph.
+2) Excess Loss Calculation: The per-domain excess loss
+is computed as LDi(θP ) −LDi(θR), representing the
+current ”regret” relative to the baseline.
+3) Weight Update: The domain weights p are updated via
+exponentiated gradient ascent with a learning rate of η =
+0.01, as detailed in Section IV-B.
+4) Model Parameter Update: The proxy model’s param-
+eters θP are updated via AdamW (learning rate α =
+1 × 10−4) to minimize the weighted excess loss.
+This iterative process continues for a fixed number of steps
+(100k steps), allowing the proxy model to converge to an
+optimal mixture p∗that maximizes the learning gain across
+all domains. The complete procedure is summarized in Algo-
+rithm 1.
+B. Learning Data Mixture Weights
+Instead of directly minimizing the absolute loss on each
+domain, our proxy model learns to minimize the excess loss
+relative to the reference model. This is designed to prevent the
+model from becoming overly pessimistic and to yield a robust
+solution. The optimization objective for the proxy model is
+formalized as:
+min
+θP max
+p∈∆
+N
+X
+i=1
+pi · [LDi(θP ) −LDi(θR)] −λ
+N
+X
+i=1
+pi log pi (3)
+where the term in brackets represents the excess loss on
+domain Di. The second term equals λH(p) with H(p) =
+−P
+i pi log pi; since the inner problem maximizes over p,
+adding +λH(p) favors high-entropy mixtures and discourages
+collapse (cf. Remark 2).
+
+
+Algorithm 1 ProMix: Proxy-Reference Weight Learning
+1: Train reference model θR on D with a uniform mixture;
+freeze it.
+2: Initialize proxy model θP ; set weights p uniform over ∆.
+3: for t = 1, . . . , K do
+4:
+Sample one minibatch Bi independently from each
+domain Di.
+5:
+Compute ℓP
+i = LDi(θP ; Bi) and ℓR
+i = LDi(θR; Bi),
+detaching ℓR
+i from the gradient graph.
+6:
+Update proxy parameters by descending the weighted
+excess loss: θP ←θP −α∇θP
+P
+i pi(ℓP
+i −ℓR
+i )
+7:
+Update weights by exponentiated gradient ascent
+(Eq. (5)).
+8: end for
+9: return p∗: weights averaged over the final 10,000 steps.
+This minimax problem is solved using an iterative two-step
+optimization process:
+1) Proxy Model Update: For a fixed set of weights p,
+we update the proxy model parameters θP via gradient
+descent to minimize the weighted loss:
+θP ←θP −α∇θP
+" N
+X
+i=1
+pi · LDi(θP )
+#
+(4)
+where α is the learning rate for the model parameters
+(optimized with AdamW; Section V-A).
+2) Weight Update: For a fixed proxy model θP , we update
+the weights pi via exponentiated-gradient ascent. With
+gi = LDi(θP )−LDi(θR), the entropy-regularized update
+is:
+pi ←
+pi exp{η[gi −λ(1 + log pi)]}
+PN
+j=1 pj exp{η[gj −λ(1 + log pj)]}
+(5)
+where η is the learning rate for the weights. This update
+rule naturally maintains the simplex constraint p ∈∆.
+Individual excess losses gi may be negative when the proxy
+surpasses the reference on a domain; the simplex-constrained
+update in Eq. (5) remains well defined in this regime, and
+the temporal averaging of p∗over the final 10,000 steps
+suppresses minibatch noise in the estimates of gi.
+Remark 2 (Entropy regularization bounds worst-case con-
+centration). For fixed excess losses g, the inner objective in
+Eq. (3) is strictly concave in p, and its unique maximizer
+is p ∝exp(g/λ). Consequently pi/pj = exp{(gi −gj)/λ}
+for any two domains, and if the excess losses have range
+G = maxi gi −mini gi, every domain retains weight at least
+pi ≥
+1
+N e−G/λ. As λ →0 this floor vanishes and the iterate
+collapses onto the domains with the largest excess; a positive
+λ keeps every domain in the support with a floor that decays
+only exponentially in the excess range. Entropy regularization
+thus bounds the degree of concentration, while the reference
+model determines its direction; this division of labor matches
+the two ablations in Section V-B.
+This process is repeated for a set number of steps, and
+the reported weights p∗are the temporal average of the
+iterates over the final 10,000 steps after warm-up. In all
+experiments we use λ = 0.1, selected by a grid search over
+{0.01, 0.05, 0.1, 0.5, 1.0} on validation loss (Section V-A).
+C. Final Model Training
+Once the optimal weights p∗are obtained, they are frozen
+and used to guide the training of the final, large-scale VLA
+model θL. The training objective is:
+min
+θL
+N
+X
+i=1
+p∗
+i · LDi(θL)
+(6)
+This stage is highly efficient because the resource-intensive
+weight search never touches the large model. Whereas Re-
+Mix [9] must train a reference model and a robust proxy on
+the full corpus at (near-)final policy scale before training the
+final policy—two additional full passes over the data—ProMix
+performs the entire search with a 15M proxy against a frozen
+15M reference: reference training (3 GPU-hours) plus proxy
+search (8 GPU-hours), i.e., 11 GPU-hours in total, measured
+with matched 100k proxy steps and with final-policy training
+excluded. Under the same conventions, a full-scale search
+costs twice the corresponding final-model budget—16 GPU-
+hours at the 50M comparison scale and 192 GPU-hours at the
+7B scale—so the proxy search decouples mixture-search cost
+from the backbone scale. The complete accounting, including
+the 192-GPU-hour cost of a full-scale Re-Mix search under
+the same conventions, is given in Section V-A.
+We further validate this “proxy-to-final” transferability in
+Section V by showing that p∗learned by a 15M model
+consistently outperforms uniform baselines on 50M and 7B
+architectures, without any re-tuning.
+V. EXPERIMENTS
+Our experiments answer four questions: (1) Does ProMix
+outperform existing data mixture strategies in robotic imitation
+learning? (2) Is the “proxy-reference” architecture a crucial
+component of its success? (3) Do the learned mixture weights
+transfer effectively to larger-scale models? (4) Which domains
+benefit most from optimized mixing?
+A. Experimental Setup
+We conducted our experiments on a diverse set of real-
+world robotics data to ensure that our findings are robust and
+generalizable.
+1) Datasets: We use a subset of the Open-X Embodiment
+Dataset [4], a large-scale collection of robot manipulation
+data. We partition this dataset into distinct domains based on
+two primary criteria:
+1) Robot Embodiment: Data is grouped by the robot
+platform (e.g., WidowX, UR5, Franka). This allows us
+to test our method’s ability to learn from varying robot
+kinematics and dynamics.
+2) Task Category: The training data is grouped by task type
+(e.g., pick-and-place, stacking, door opening). This tests
+
+
+our method’s ability to balance training across different
+skill sets.
+The
+total
+corpus
+is
+9500
+episodes
+with
+an
+80/20
+train/validation split per domain; Table III reports per-
+domain statistics.
+Table III specifies the domain partition used throughout
+the experiments. The five named task columns in Table I
+are representative reporting groups; aggregate metrics are
+computed over all seven domains listed in Table III.
+2) Evaluation Protocol: We evaluate the trained policies
+using closed-loop real-robot rollouts on the corresponding
+physical robot platform for each domain. The evaluation
+uses the released OXE evaluation splits across 15 held-out
+tasks and 20 trials per task, following the task definitions in
+the released benchmark split. A trial succeeds when the policy
+completes the task within 30 seconds without exceeding
+joint limits or colliding with the environment. We report
+the mean success rate over domains and average the resulting
+values over 5 random seeds; confidence intervals are 95%
+confidence intervals computed over the seed-level results.
+3) Model
+Architectures:
+Reference,
+proxy,
+and
+the
+15M/50M final models share the compact VLA architecture
+of
+Section
+IV-A1,
+trained
+with
+a
+maximum
+sequence
+length of 8 actions. Reference and proxy models each have
+approximately 15M trainable parameters, excluding frozen
+encoders. We validate transferability of the final model (θL)
+at three scales: 15M (the proxy scale), 50M (medium), and
+7B (large). The 7B experiment uses the released OpenVLA
+7B
+checkpoint [6], with frozen
+visual
+and
+language
+backbones and trainable decoder layers; Uniform and
+ProMix use the same initialization, optimizer, data budget,
+and evaluation protocol. OpenVLA uses a different pretrained
+VLA architecture, so the 7B result measures transfer across
+both scale and architecture; it is not a strict width-only scaling
+experiment.
+4) Training Details:
+All models are trained using the
+AdamW optimizer with weight decay 0.01. The learning rate
+for model parameters (α) is set to 10−4 with cosine decay,
+and the learning rate for the domain weights (η) is set to
+10−2. The entropy coefficient is λ = 0.1, selected using a
+grid search over {0.01, 0.05, 0.1, 0.5, 1.0} on validation loss.
+Proxy and reference models train for 100,000 steps (warmup
+1,000); the final models train for 300k (15M), 1M (50M),
+and 50k (7B) steps. The mini-batch size is set to 128. We
+report mean ± 95% CI over 5 seeds. ProMix’s improvement
+over Uniform Mixing is large relative to these intervals; its
++1.4% difference from Re-Mix, however, lies within the
+overlap of the two methods’ 95% CIs, so we regard ProMix
+as statistically comparable to Re-Mix in average success rate,
+with its advantage being the mixture-search cost.
+For the mixture-search comparison, the 11 GPU-hours for
+ProMix comprise reference training (3h) and proxy training
+(8h); evaluation overhead, hyperparameter-selection runs (e.g.,
+the λ grid), and final-policy training are excluded from all
+reported figures. Although the compact models have only
+approximately 15M trainable parameters, each update still
+executes frozen encoders and per-domain loss evaluation; the
+accelerators are therefore an execution choice for throughput
+measurement, not a minimum hardware requirement. A full-
+scale Re-Mix search under the same conventions requires a
+reference model and a robust model, each trained like a final
+policy, and therefore costs twice the final-model budget: 16
+GPU-hours at the 50M comparison scale and 192 GPU-hours
+at the 7B scale. The final models themselves cost 2.1, 8.0,
+and 96.0 GPU-hours at the 15M, 50M, and 7B scales (on
+1, 4, and 8 H100 GPUs respectively). Because the ProMix
+search cost is fixed at 11 GPU-hours while the full-scale
+search cost grows with the backbone, we report GPU-hours
+at matched model scales and make no hardware-normalized
+claims; ablation variants use the same convention, with step
+budgets in Table II.
+B. Results and Analysis
+1) Main Results: Comparison with Baselines: We compare
+ProMix against uniform mixing, proportional sampling (do-
+mains sampled by size), a hand-tuned expert weight vector,
+and a reimplementation of Re-Mix [9], the state-of-the-art data
+mixture optimizer for robotics.
+Table I summarizes the performance of our method against
+these baselines. ProMix achieves an average success rate of
+76.2%, improving over uniform mixing by +7.8% and over
+Re-Mix by +1.4%. Because the 95% CIs of ProMix and Re-
+Mix overlap, we read this residual gap as the two methods
+being comparable at this scale, with ProMix’s advantage
+being an order-of-magnitude cheaper search (Fig. 3(a)); since
+ProMix differs from Re-Mix in both the search scale and the
+entropy regularizer, the gap should not be attributed to either
+factor alone, and Table II isolates each component relative to
+ProMix. Notably, the minimum domain success rate improves
+from 51.4% (uniform) to 68.5% (+17.1%), validating the
+minimax formulation’s ability to lift challenging, low-resource
+domains. Proportional sampling underperforms uniform mix-
+ing, indicating that larger domains dominate training when
+naively weighted by size.
+2) Ablation Studies: To demonstrate the critical role of the
+“reference model” in our framework, we conduct an ablation
+study by removing this component. In this variant, the proxy
+model is trained to directly minimize the worst-case absolute
+loss—i.e., standard group DRO, obtained by removing the
+excess-loss baseline from Eq. (3). We also evaluate a variant
+without entropy regularization (λ = 0) to assess its role in
+preventing weight collapse. All variants use the same 15M
+proxy architecture and hardware as the full model, and each
+variant’s learned weights are evaluated by training the 50M
+final model under the protocol of Table I.
+Table II reports the ablation results. Removing the reference
+model causes a 3.8% drop in average success rate and a
+substantial 14.3% drop in minimum domain performance,
+consistent with the excess-loss formulation in Eq. (3) being
+essential for robust optimization: as illustrated in Remark 1,
+without the reference baseline the DRO proxy over-weights
+domains with the highest absolute loss—typically the noisiest
+
+
+TABLE I: Success Rate (%) Comparison across Data Mixture Strategies on Open-X Embodiment at the 50M scale.
+Method
+Avg.
+Per-Domain Success Rate (%)
+Min Domain
+P&P
+Stack.
+Door
+Drawer
+Insert.
+Uniform Mixing
+68.4 ± 1.2
+72.1
+65.8
+58.3
+70.2
+51.4
+51.4
+Proportional Sampling
+64.1 ± 1.5
+69.3
+62.4
+53.7
+66.8
+47.2
+47.2
+Expert Weights
+70.3 ± 1.3
+74.5
+68.1
+61.2
+72.4
+54.6
+54.6
+Re-Mix [9]
+74.8 ± 0.9
+77.2
+72.5
+71.8
+76.3
+65.4
+65.4
+ProMix (Ours)
+76.2 ± 0.7
+78.4
+76.1
+78.8
+78.0
+72.3
+68.5
+Note: “Min Domain” is the worst-performing domain over all seven evaluation domains, including the two not displayed above.
+TABLE II: Ablation Study: Role of the Reference Model and Entropy Regularization. Variant weights are evaluated by training
+the 50M final model as in Table I; compute follows the accounting conventions described in Section V-A. “Weight Entropy”
+is H(p∗) = −P
+i p∗
+i log p∗
+i (lower values indicate more concentrated weights).
+Method
+Avg. SR (%)
+Min Domain SR (%)
+Weight Entropy
+Proxy Steps
+ProMix w/o Reference
+72.4 ± 1.1
+54.2
+0.82
+150k
+ProMix w/o Entropy Reg.
+73.8 ± 1.4
+48.7
+0.31
+100k
+ProMix (Full)
+76.2 ± 0.7
+68.5
+1.24
+100k
+Note: w/o Entropy Reg. shares Full’s cost and step budget; only the resulting weight distribution differs.
+TABLE III: Domain statistics for the Open-X subset used in
+our experiments. Episode counts are the number of trajectories
+whose language annotation matches the task domain in the
+source Open-X dataset. “Split” reports the native train/test
+division of each source dataset.
+Domain
+Embodiment
+Task type
+Episodes
+Split
+Pick-and-place
+Kinova Jaco
+pick/place
+1,085
+80/20
+Stacking cups
+Google Robot
+stack
+368
+80/20
+Door opening
+Hello Robot Stretch
+door
+484
+80/20
+Drawer opening
+WidowX 250
+drawer
+774
+80/20
+Peg insertion
+Franka Emika Panda
+insert
+631
+80/20
+Table wiping
+Google Robot
+wipe
+4,786
+80/20
+Mug manipulation
+Franka Emika Panda
+mug
+1385
+80/20
+ones—rather than those with genuine headroom. In our runs
+this variant was allotted 50% more proxy steps (150k vs.
+100k), as the absence of the reference baseline makes the
+excess-loss signal noisier; even with this larger budget it re-
+mains below the full method. Removing entropy regularization
+leads to weight collapse: the weight entropy drops from 1.24 to
+0.31, and the minimum domain success rate falls from 68.5%
+to 48.7%. This indicates that the regularizer prevents over-
+concentration on a few domains (Remark 2) without adding
+training cost—the variant shares the per-step cost and step
+budget of the full method. The difference lies entirely in the
+quality of the resulting weight distribution.
+Fig. 2 shows how the two ablations reshape the mixture
+over training. Under the full method the weights stabilize
+within roughly 40k iterations, so the 10k-step average is
+taken over a converged distribution. The reference-free variant
+instead keeps concentrating mass on one domain, starving the
+rest of the gradient; removing the regularizer collapses the
+weights onto one domain within roughly 25k iterations. This
+supports the division of labor suggested by Remark 2: the
+reference model determines which domains attract mass, while
+the regularizer determines how concentrated it becomes.
+3) Cross-Scale Generalization: Following scaling laws, we
+fix and transfer p∗from the 15M proxy to 50M and 7B models
+without extra tuning. This isolates the effect of the learned
+distribution from model capacity.
+Fig. 3(c) shows consistent gains over uniform mixing
+Fig. 2: Evolution of the domain weights during the proxy
+search. Each panel traces the seven domain weights pi from
+uniform initialization (top to bottom: full method, without the
+reference model, without entropy regularization); the shaded
+band marks the final 10k-step window averaged into p∗.
+
+
+Fig. 3: Summary of the main empirical effects. (a) Mixture-search cost: a full-scale search costs 16 GPU-hours at the 50M
+comparison scale and 192 GPU-hours at 7B, whereas the ProMix search is fixed at 11 GPU-hours regardless of backbone. (b)
+Per-domain improvement over uniform mixing at the 50M scale. (c) Transfer of the 15M-learned mixture to final models at
+three scales without re-tuning (95% CIs over 5 seeds).
+across all scales (+7.3% to +11.4% relative), confirming that
+ProMix enables a compute once, deploy anywhere workflow:
+a mixture search that fits on a single GPU yields benefits that
+persist—rather than vanish—as model scale grows.
+VI. CONCLUSION
+In this work, we presented ProMix, a compute-efficient
+framework for optimizing data mixtures in large-scale robotic
+imitation learning. ProMix learns domain weights with a
+lightweight proxy-reference pair—at a mixture-search cost of
+11 GPU-hours that is fixed regardless of backbone scale,
+versus 16–192 GPU-hours for full-scale searches at 50M–7B
+under matched accounting—and transfers the learned weights
+unchanged to 50M and 7B VLA backbones. Beyond efficiency,
+our controlled ablations isolate why the proxy-reference design
+matters in robotics: without the reference model, DRO over-
+weights noisy domains, and without entropy regularization, the
+weights collapse onto a few sources. Experiments on 9500
+real-world episodes from the Open-X Embodiment Dataset
+show that ProMix lifts the average success rate from 68.4%
+to 76.2% and the worst-domain rate from 51.4% to 68.5%,
+making advanced data optimization accessible to researchers
+with limited resources.
+Limitations and future work. ProMix operates at the
+domain level: it re-weights whole data sources but does not
+filter individual low-quality trajectories, so final performance
+remains bounded by corpus quality; combining domain mix-
+ing with demonstration-level curation [12] is a promising
+direction. Our domains are defined by robot embodiment and
+task category; semantically defined domains (skills, scenes,
+instruction families) may yield different optimal mixtures.
+The excess-loss objective also presumes the frozen reference
+model is competent enough on every domain to provide a
+meaningful baseline; when the reference fails catastrophically,
+the entropy regularizer mitigates but does not eliminate weight
+collapse. Extending the framework to pruning and continual
+pre-training, and validating learned mixtures across more
+embodiments, remain future work.
+REFERENCES
+[1] A. Brohan, N. Brown, J. Carbajal, Y. Chebotar, J. Dabis, C. Finn,
+K. Gopalakrishnan, K. Hausman, A. Herzog, J. Hsu et al., “Rt-1:
+Robotics transformer for real-world control at scale,” arXiv preprint
+arXiv:2212.06817, 2022.
+[2] K. Black, N. Brown, D. Driess, A. Esmail, M. Equi, C. Finn, N. Fusai,
+L. Groom, K. Hausman, B. Ichter et al., “π0: A vision-language-action
+flow model for general robot control,” in Robotics: Science and Systems,
+2025.
+[3] P. Intelligence, K. Black, N. Brown, J. Darpinian, K. Dhabalia, D. Driess,
+A. Esmail, M. Equi, C. Finn, N. Fusai et al., “π0.5: a vision-
+language-action model with open-world generalization,” arXiv preprint
+arXiv:2504.16054, 2025.
+[4] A. O’Neill, A. Rehman, A. Maddukuri, A. Gupta, A. Padalkar, A. Lee,
+A. Pooley, A. Gupta, A. Mandlekar, A. Jain et al., “Open x-embodiment:
+Robotic learning datasets and rt-x models: Open x-embodiment collab-
+oration 0,” in 2024 IEEE International Conference on Robotics and
+Automation (ICRA).
+IEEE, 2024, pp. 6892–6903.
+[5] A. Khazatsky et al., “Droid: A large-scale in-the-wild robot manipulation
+dataset,” arXiv preprint arXiv:2403.12945, 2024.
+[6] M. J. Kim, K. Pertsch, S. Karamcheti, T. Xiao, A. Balakrishna, S. Nair,
+R. Rafailov, E. P. Foster, P. R. Sanketi, Q. Vuong et al., “Openvla:
+An open-source vision-language-action model,” in Conference on Robot
+Learning.
+PMLR, 2025, pp. 2679–2713.
+[7] J. Bjorck et al., “Gr00t n1: An open foundation model for generalist
+humanoid robots,” arXiv preprint arXiv:2503.14734, 2025.
+[8] S. M. Xie, H. Pham, X. Dong, N. Du, H. Liu, Y. Lu, P. S. Liang,
+Q. V. Le, T. Ma, and A. W. Yu, “Doremi: Optimizing data mixtures
+speeds up language model pretraining,” Advances in Neural Information
+Processing Systems, vol. 36, pp. 69 798–69 818, 2023.
+[9] J. Hejna, C. Bhateja, Y. Jiang, K. Pertsch, and D. Sadigh, “Re-mix:
+Optimizing data mixtures for large scale imitation learning,” arXiv
+preprint arXiv:2408.14037, 2024.
+[10] H. Walke, K. Black, A. Lee, M. J. Kim, M. Du, C. Zheng, T. Z. Zhao,
+Q. Vuong, P. Hansen-Estruch, A. W. He, V. Myers, K. Fang, C. Finn,
+and S. Levine, “Bridgedata v2: A dataset for robot learning at scale,” in
+Conference on Robot Learning.
+PMLR, 2023, pp. 1723–1761.
+[11] A. Gahlawat, A. Aboudonia, S. Banik, N. Hovakimyan, N. Matni, A. D.
+Ames, G. Zardini, and A. Speranzon, “Distributionally robust imitation
+learning: Layered control architecture for certifiable autonomy,” 2025.
+[Online]. Available: https://arxiv.org/abs/2512.17899
+[12] J. Hejna, S. Mirchandani et al., “Robot data curation with mutual
+information estimators,” in Robotics: Science and Systems, 2025.
+[13] J. Ye, P. Liu, T. Sun, J. Zhan, Y. Zhou et al., “Data mixing laws: Op-
+timizing data mixtures by predicting language modeling performance,”
+in International Conference on Learning Representations, 2025.
+[14] Q. Liu, X. Zheng, N. Muennighoff, G. Zeng, L. Dou, T. Pang, J. Jiang,
+and M. Lin, “Regmix: Data mixture as regression for language model
+pre-training,” in International Conference on Learning Representations,
+2025.

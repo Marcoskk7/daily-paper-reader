@@ -1,0 +1,73 @@
+{
+  "date": "20261129",
+  "date_label": "",
+  "generated_at": "2026-11-29 00:06:59 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2611.31002v1",
+      "route": "202611/29/2611.31002v1-robouniverse-10k-toward-the-scaling-era-of-agentic-robotics-via-real-to-sim-environments",
+      "title": "RoboUniverse-10K: Toward the Scaling Era of Agentic Robotics via Real-to-Sim Environments",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "通过自动化真实到仿真流程从真实视频构建上万可验证物理环境，用于机器人训练与评测",
+      "first_seen_at": "2026-11-29 00:06:59 UTC",
+      "updated_at": "2026-11-29 00:06:59 UTC"
+    },
+    {
+      "paper_id": "2611.27136v1",
+      "route": "202611/29/2611.27136v1-trajrealm-a-large-scale-point-tracking-dataset-with-diverse-dynamics",
+      "title": "TrajRealm: A Large-Scale Point Tracking Dataset with Diverse Dynamics",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "基于游戏与具身仿真构建的大规模合成点跟踪数据集",
+      "first_seen_at": "2026-11-29 00:06:59 UTC",
+      "updated_at": "2026-11-29 00:06:59 UTC"
+    },
+    {
+      "paper_id": "2611.29068v1",
+      "route": "202611/29/2611.29068v1-viewpact-multi-view-geometric-augmentation-and-pose-action-co-training-for-viewpoint-robust-manipulation",
+      "title": "ViewPACT: Multi-View Geometric Augmentation and Pose-Action Co-Training for Viewpoint-Robust Manipulation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向视角鲁棒操作策略的多视角几何增强与位姿-动作协同训练",
+      "first_seen_at": "2026-11-29 00:06:59 UTC",
+      "updated_at": "2026-11-29 00:06:59 UTC"
+    },
+    {
+      "paper_id": "2611.34257v1",
+      "route": "202611/29/2611.34257v1-camact-learning-robotic-manipulation-from-in-the-wild-videos-via-camera-motion",
+      "title": "CamAct: Learning Robotic Manipulation from In-the-Wild Videos via Camera Motion",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "用野外视频作为可扩展监督数据",
+      "first_seen_at": "2026-11-29 00:06:59 UTC",
+      "updated_at": "2026-11-29 00:06:59 UTC"
+    }
+  ]
+}

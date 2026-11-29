@@ -1,0 +1,219 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-11-29T00:05:22.812792+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 1,
+    "deep_cap": 6,
+    "deep_selected": 1,
+    "quick_candidates": 3,
+    "quick_skim_target": 11,
+    "quick_selected": 3
+  },
+  "deep_dive": [
+    {
+      "id": "2611.31002v1",
+      "source": "arxiv",
+      "title": "RoboUniverse-10K: Toward the Scaling Era of Agentic Robotics via Real-to-Sim Environments",
+      "abstract": "Agentic Robotics, in which foundation models act as coding agents to control robots through executable programs, has emerged as a compelling paradigm for embodied intelligence. Yet unlike software engineering, where massive executable environments power post-training, robotics remains constrained by small, manual benchmarks and in-distribution evaluation. To bridge this gap, we introduce RoboUniverse-10K, 10,807 interactive, resettable, and verifiable physics environments built from real-world videos via an automated Real2Sim and quality assurance pipeline. Each runs in an isolated, Harbor-compatible harness that hides privileged states and grading logic to mirror real-world sensing. From the same pipeline, we hold out 500 unseen tasks to establish RoboUniverse-Verified, an expert-verified zero-shot benchmark. Evaluating 11 closed- and open-source models reveals a huge gap: frontier models reach 85.8\\% success, while open-source baselines lag at 2.6\\% to 10.0\\%, bottlenecked by low-level grasping, deformable-object manipulation, and post-contact physical control. Finally, we collect about 17K multi-turn trajectories totaling 0.79B tokens with GPT-6 Astra and perform full-parameter supervised fine-tuning on Qwen3.6-35B-A3B, yielding RoboUniverse-35B-A3B. Our model achieves substantial zero-shot gains on RoboUniverse-Verified, lifting the success rate from 0.8\\% to 21.2\\%, while achieving zero-shot task completions across LIBERO-MAX, RoboCasa, RoboTwin 2.0, and a real Franka arm. We open-source the RL-ready environments and model to lay the foundation for large-scale reinforcement learning in Agentic Robotics.",
+      "authors": [
+        "Jinkun Liu",
+        "Yingze Wang",
+        "Situ Wang",
+        "Deyao Hong",
+        "Mingju Gao",
+        "Wenyi Li",
+        "Yizhe Chi",
+        "Youjie Zheng",
+        "Kaisen Yang",
+        "Xiangyang Wang",
+        "Bingxiang He",
+        "Yuxin Zuo",
+        "Boyuan Chen",
+        "Yue Chen",
+        "Cheng Qian",
+        "Tianxing Chen",
+        "Huichi Zhou",
+        "Huaxiu Yao",
+        "Hao Tang",
+        "Hao Zhou",
+        "Ya-Qin Zhang",
+        "Calvin Xiao",
+        "Tiga Altman",
+        "Huan-ang Gao"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.CL"
+      ],
+      "published": "2026-11-23T16:53:57+00:00",
+      "link": "https://arxiv.org/pdf/2611.31002v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "builds 10,807 verifiable physics environments from real-world videos via automated Real2Sim pipeline for robot training and evaluation",
+      "llm_evidence_cn": "通过自动化真实到仿真流程从真实视频构建上万可验证物理环境，用于机器人训练与评测",
+      "llm_evidence": "通过自动化真实到仿真流程从真实视频构建上万可验证物理环境，用于机器人训练与评测",
+      "canonical_evidence": "通过自动化真实到仿真流程从真实视频构建上万可验证物理环境，用于机器人训练与评测",
+      "llm_tldr_en": "RoboUniverse-10K builds 10,807 interactive, resettable and verifiable physics environments from real-world videos via an automated Real2Sim and quality-assurance pipeline for agentic robotics.",
+      "llm_tldr_cn": "智能体机器人范式受限于规模小、需人工构建的基准与分布内评测，难以像软件工程那样获得海量可执行环境。作者提出RoboUniverse-10K，通过自动化真实到仿真与质量保证流程，从真实视频构建10807个可交互、可重置、可验证的物理环境，并隐藏特权状态与评分逻辑。同一流程还留出500个未见任务用于评测。该工作为机器人智能体的规模化训练与分布外评测提供了基础设施。",
+      "llm_tldr": "智能体机器人范式受限于规模小、需人工构建的基准与分布内评测，难以像软件工程那样获得海量可执行环境。作者提出RoboUniverse-10K，通过自动化真实到仿真与质量保证流程，从真实视频构建10807个可交互、可重置、可验证的物理环境，并隐藏特权状态与评分逻辑。同一流程还留出500个未见任务用于评测。该工作为机器人智能体的规模化训练与分布外评测提供了基础设施。",
+      "llm_title_zh": "RoboUniverse-10K：经真实到仿真环境迈向智能体机器人规模化时代",
+      "llm_motivation_cn": "机器人领域缺乏像软件工程那样海量可执行环境，现有基准规模小且评测局限于分布内。",
+      "llm_method_cn": "通过自动化真实到仿真与质量保证流程，从真实视频构建上万个可交互、可重置、可验证的物理环境并隔离特权信息。",
+      "llm_result_cn": "构建了10807个环境并留出500个未见任务，为智能体机器人提供可扩展的训练与分布外评测条件。",
+      "llm_conclusion_cn": "该工作为机器人智能体的规模化后训练与可信评测提供了可复用的环境基础设施。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "papers on generating robot data for learning and evaluation",
+      "matched_requirement_id": "req-1",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2611.27136v1",
+      "source": "arxiv",
+      "title": "TrajRealm: A Large-Scale Point Tracking Dataset with Diverse Dynamics",
+      "abstract": "General-purpose point tracking requires large-scale training data with diverse dynamics, yet existing datasets struggle to combine rich dynamic content, accurate scene geometry, and sufficient scale. We introduce TrajRealm, the first public synthetic point-tracking dataset to reach the ten-million-frame scale, constructed from games and embodied simulations. TrajRealm uses the rich environments and motion systems of modern games to capture diverse targets, activities, and interactions across diverse worlds, while embodied simulations add robot manipulation and indoor navigation data. The dataset provides RGB observations, depth, camera parameters, and persistent 2D and 3D point trajectories. These annotations provide precise, geometrically consistent supervision across foreground objects and static environmental surfaces. We also build TrajRealm-Bench with eight subcategories under Interaction and Locomotion to evaluate tracking across diverse scenes. Benchmark evaluations reveal the strengths and limitations of existing trackers in handling complex motion and maintaining long-term point correspondences. Training on TrajRealm improves the performance of existing tracking methods on synthetic and real-world benchmarks.",
+      "authors": [
+        "Ni Yang",
+        "Weiguang Zhao",
+        "Jiafei Cao",
+        "Yankai Jiang",
+        "Haoyu Guo",
+        "Tao Yang",
+        "Chunhua Shen",
+        "Junting Dong"
+      ],
+      "primary_category": "cs.CV",
+      "categories": [
+        "cs.CV"
+      ],
+      "published": "2026-11-20T05:10:36+00:00",
+      "link": "https://arxiv.org/pdf/2611.27136v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "large-scale synthetic point-tracking dataset built from games and embodied robot simulations",
+      "llm_evidence_cn": "基于游戏与具身仿真构建的大规模合成点跟踪数据集",
+      "llm_evidence": "基于游戏与具身仿真构建的大规模合成点跟踪数据集",
+      "canonical_evidence": "基于游戏与具身仿真构建的大规模合成点跟踪数据集",
+      "llm_tldr_en": "TrajRealm builds a ten-million-frame synthetic point-tracking dataset from games and embodied simulations, adding robot manipulation and navigation data with RGB, depth and 2D/3D trajectory annotations.",
+      "llm_tldr_cn": "通用点跟踪需要大规模、动态丰富的训练数据，但现有数据集难以兼顾动态内容、几何精度与规模。作者提出TrajRealm，利用现代游戏与具身仿真构建首个千万帧级公开合成点跟踪数据集，并补充机器人操作与室内导航数据。数据提供RGB、深度、相机参数以及持久的2D/3D点轨迹标注，几何一致性强。该数据集为通用点跟踪与具身场景理解提供了可扩展的训练与评测资源。",
+      "llm_tldr": "通用点跟踪需要大规模、动态丰富的训练数据，但现有数据集难以兼顾动态内容、几何精度与规模。作者提出TrajRealm，利用现代游戏与具身仿真构建首个千万帧级公开合成点跟踪数据集，并补充机器人操作与室内导航数据。数据提供RGB、深度、相机参数以及持久的2D/3D点轨迹标注，几何一致性强。该数据集为通用点跟踪与具身场景理解提供了可扩展的训练与评测资源。",
+      "llm_title_zh": "TrajRealm：具有多样动态的大规模点跟踪数据集",
+      "llm_motivation_cn": "现有通用点跟踪数据集难以同时满足动态内容丰富、几何精确与规模充足三方面需求。",
+      "llm_method_cn": "借助现代游戏的丰富场景与运动系统，并结合具身仿真中的机器人操作与导航数据，合成带RGB、深度与2D/3D点轨迹标注的数据集。",
+      "llm_result_cn": "构建了首个达到千万帧规模的公开合成点跟踪数据集，覆盖多样目标、活动与交互，并提供精确且几何一致的轨迹标注。",
+      "llm_conclusion_cn": "该数据集为通用点跟踪模型训练以及具身场景下的动态理解提供了大规模、可扩展的数据基础。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "methods for scalable robot data collection, augmentation, and dataset construction",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.29068v1",
+      "source": "arxiv",
+      "title": "ViewPACT: Multi-View Geometric Augmentation and Pose-Action Co-Training for Viewpoint-Robust Manipulation",
+      "abstract": "Image policies are scalable but remain brittle to camera viewpoint changes. On LIBERO, we identify proprioception as an input shortcut: masking robot states sharply degrades several policies, while retraining from images alone recovers much of the loss. We introduce ViewPACT, an image policy trained with privileged geometric supervision. Auxiliary objectives recover end-effector and task-relevant object poses in the camera frame, while deployment requires only RGB observations. Joint geometric supervision improves mean simulation success from 37.4% to 78.4% under unseen external-camera viewpoints, with more modest gains under separately evaluated object, scene, and camera-intrinsic shifts. Across four real-robot tasks, combining simulated and real-image geometric supervision achieves 68.1% mean success, versus 3.1% for fixed-view behavior cloning and 30.6% for the strongest evaluated alternative. These results support geometric supervision for viewpoint robustness in the evaluated fixed-view demonstration setting.",
+      "authors": [
+        "Chenglang Tu",
+        "Feng Chen",
+        "Ruizhe Liu",
+        "Pei Zhou",
+        "Binbin Huang",
+        "Chen Xu",
+        "Yanchao Yang",
+        "Yi Ma",
+        "Shenghua Gao"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-21T22:14:21+00:00",
+      "link": "https://arxiv.org/pdf/2611.29068v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "multi-view geometric augmentation and pose-action co-training for viewpoint-robust manipulation policies",
+      "llm_evidence_cn": "面向视角鲁棒操作策略的多视角几何增强与位姿-动作协同训练",
+      "llm_evidence": "面向视角鲁棒操作策略的多视角几何增强与位姿-动作协同训练",
+      "canonical_evidence": "面向视角鲁棒操作策略的多视角几何增强与位姿-动作协同训练",
+      "llm_tldr_en": "ViewPACT tackles image-policy brittleness to camera viewpoints by adding privileged geometric supervision and multi-view augmentation while deploying with RGB only. It raises LIBERO success from 37.4% to 78.4% under unseen external-camera viewpoints.",
+      "llm_tldr_cn": "图像策略对相机视角变化脆弱，且容易依赖本体感知等输入捷径。ViewPACT引入多视角几何增强和位姿-动作协同训练，在训练时利用特权几何监督，部署时仅需RGB观测。在LIBERO上，未见外部相机视角下的平均成功率从37.4%提升到78.4%，并在多个真实机器人任务上验证。该工作为提升操作策略的视角鲁棒性和数据增强效果提供了有效方案。",
+      "llm_tldr": "图像策略对相机视角变化脆弱，且容易依赖本体感知等输入捷径。ViewPACT引入多视角几何增强和位姿-动作协同训练，在训练时利用特权几何监督，部署时仅需RGB观测。在LIBERO上，未见外部相机视角下的平均成功率从37.4%提升到78.4%，并在多个真实机器人任务上验证。该工作为提升操作策略的视角鲁棒性和数据增强效果提供了有效方案。",
+      "llm_title_zh": "ViewPACT：面向视角鲁棒操作的多视角几何增强与位姿-动作协同训练",
+      "llm_motivation_cn": "图像策略虽可扩展，但对相机视角变化脆弱，且可能依赖本体感知等输入捷径。",
+      "llm_method_cn": "提出ViewPACT，用多视角几何增强和位姿-动作协同训练引入特权几何监督。",
+      "llm_result_cn": "在LIBERO未见外部视角下平均成功率由37.4%升至78.4%，并在真实机器人任务上验证。",
+      "llm_conclusion_cn": "表明几何监督与多视角增强能显著提升操作策略的视角鲁棒性。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "methods for scalable robot data collection, augmentation, and dataset construction",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.34257v1",
+      "source": "arxiv",
+      "title": "CamAct: Learning Robotic Manipulation from In-the-Wild Videos via Camera Motion",
+      "abstract": "Vision-Language-Action (VLA) models benefit from large, diverse datasets for robotic manipulation, yet collecting robot demonstrations remains costly. Recent work has explored egocentric videos as a source of supervision, primarily drawing on demonstrations of human-object interaction. We show that in-the-wild videos can improve robotic manipulation even when they contain no demonstrations of object manipulation. Specifically, camera motion recovered from these videos provides an additional source of motion supervision that complements robot demonstrations. Building on this finding, we introduce CamAct, which incorporates this camera-motion supervision into VLA policies alongside robot demonstrations, extending the use of human videos for manipulation learning beyond object interactions. Experiments show that incorporating this video supervision during fine-tuning improves success rates from 96.40% to 98.10% on LIBERO and from 22.96% to 29.32% on RoboCasa 365. The resulting policy also demonstrates strong results in out-of-distribution generalization on LIBERO-Plus and real-world manipulation tasks.",
+      "authors": [
+        "Haoming Gu",
+        "Yunpeng Qing",
+        "Zhi Hou",
+        "Weinan Zhang"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-25T12:19:59+00:00",
+      "link": "https://arxiv.org/pdf/2611.34257v1",
+      "tags": [
+        "keyword:robot-data",
+        "query:robot-data"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "uses in-the-wild videos as scalable supervision data",
+      "llm_evidence_cn": "用野外视频作为可扩展监督数据",
+      "llm_evidence": "用野外视频作为可扩展监督数据",
+      "canonical_evidence": "用野外视频作为可扩展监督数据",
+      "llm_tldr_en": "CamAct exploits camera motion recovered from in-the-wild videos without object manipulation as extra motion supervision to complement costly robot demonstrations for VLA policies.",
+      "llm_tldr_cn": "针对机器人演示数据采集成本高昂的问题，论文发现即使不含物体操作的在野视频也可提供有用监督。作者提出CamAct，从这些视频中恢复相机运动，并将其作为额外运动监督与机器人演示共同训练VLA策略。实验表明该信号能补充演示数据、提升操作表现，从而拓展了人类视频作为可扩展数据来源的途径。",
+      "llm_tldr": "针对机器人演示数据采集成本高昂的问题，论文发现即使不含物体操作的在野视频也可提供有用监督。作者提出CamAct，从这些视频中恢复相机运动，并将其作为额外运动监督与机器人演示共同训练VLA策略。实验表明该信号能补充演示数据、提升操作表现，从而拓展了人类视频作为可扩展数据来源的途径。",
+      "llm_title_zh": "CamAct：通过相机运动从野外视频学习机器人操作",
+      "llm_motivation_cn": "机器人演示数据采集成本高，需要更廉价可扩展的监督来源。",
+      "llm_method_cn": "从无操作的在野视频中提取相机运动，作为VLA策略的额外运动监督。",
+      "llm_result_cn": "相机运动监督与机器人演示互补，提升了操作策略表现。",
+      "llm_conclusion_cn": "在野视频可拓宽机器人学习的可扩展数据来源。",
+      "llm_tags": [
+        "query:robot-data"
+      ],
+      "matched_query_tag": "query:robot-data",
+      "matched_query_text": "methods for scalable robot data collection, augmentation, and dataset construction",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    }
+  ]
+}

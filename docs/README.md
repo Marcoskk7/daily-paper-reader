@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-11-28</span>
+      <span class="dpr-home-dashboard-kicker">2026-11-29</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 7 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 4 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
     <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>1</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>6</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>3</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-11-28 02:10:47 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-11-29 00:06:59 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>2026-11-28 日报精选 7 篇机器人学习论文，精读 1 篇、速读 6 篇，其中 EgoLoAF 获得 9.0 分，最值得关注。最值得看的是 EgoLoAF 用第一人称示范和手-物可供性学习人形机器人移动操作，以及 Any2Act 探索异构示范的上下文机器人学习。普通读者可先读 EgoLoAF，再浏览 Any2Act，其余速读论文按兴趣取舍。</p>
+<p>今日共读4篇（精读1、速读3），主题集中在机器人操作的数据规模化与视角鲁棒性。最值得看的是精读《RoboUniverse-10K》提出的 real-to-sim 规模化路线，以及三篇速读共同指向的相机与视角建模（多视角几何增强、相机运动学习、大规模点跟踪数据集）。普通读者可先看精读篇的摘要与实验设置，再按兴趣挑一篇视角鲁棒相关的速读扩展。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -81,7 +81,7 @@
     <strong class="dpr-home-dashboard-count">1 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="EgoLoAF: Learning Humanoid Loco-Manipulation from Egocentric Demonstrations with Hand-Object Affordances">EgoLoAF: Learning Humanoid Loco-Manipulation from Egocentric Demonstrations with Hand-Object Affordances</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="RoboUniverse-10K: Toward the Scaling Era of Agentic Robotics via Real-to-Sim Environments">RoboUniverse-10K: Toward the Scaling Era of Agentic Robotics via Real-to-Sim Environments</span></li></ul>
   </div>
   <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robot-data <strong>1</strong></span></div>
 </section>
@@ -91,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">6 篇</strong>
+    <strong class="dpr-home-dashboard-count">3 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Any2Act: Scaling In-Context Robot Learning from Heterogeneous Demonstrations">Any2Act: Scaling In-Context Robot Learning from Heterogeneous Demonstrations</span></li><li><span class="dpr-home-dashboard-paper-title" title="ScaleEvals: Scaling Generalist Policy Evaluation through Reset-Free Autonomous Play">ScaleEvals: Scaling Generalist Policy Evaluation through Reset-Free Autonomous Play</span></li><li><span class="dpr-home-dashboard-paper-title" title="ProMix: Efficient Data Mixture Optimization for Robotic Imitation via Proxy-Reference DRO">ProMix: Efficient Data Mixture Optimization for Robotic Imitation via Proxy-Reference DRO</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="TrajRealm: A Large-Scale Point Tracking Dataset with Diverse Dynamics">TrajRealm: A Large-Scale Point Tracking Dataset with Diverse Dynamics</span></li><li><span class="dpr-home-dashboard-paper-title" title="ViewPACT: Multi-View Geometric Augmentation and Pose-Action Co-Training for Viewpoint-Robust Manipulation">ViewPACT: Multi-View Geometric Augmentation and Pose-Action Co-Training for Viewpoint-Robust Manipulation</span></li><li><span class="dpr-home-dashboard-paper-title" title="CamAct: Learning Robotic Manipulation from In-the-Wild Videos via Camera Motion">CamAct: Learning Robotic Manipulation from In-the-Wild Videos via Camera Motion</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robot-data <strong>6</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robot-data <strong>3</strong></span></div>
 </section>
 </div>
 

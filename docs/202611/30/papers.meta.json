@@ -1,0 +1,39 @@
+{
+  "label": "2026-11-30",
+  "date": "2026-11-30",
+  "generated_at": "2026-11-30T01:18:23",
+  "count": 2,
+  "papers": [
+    {
+      "paper_id": "202611/30/2611.33925v1-beyond-the-happy-path-generalizing-robot-world-models-from-simulated-failures",
+      "section": "deep",
+      "title_en": "Beyond the Happy Path: Generalizing Robot World Models from Simulated Failures",
+      "authors": "Zhiyue Zhao, Mingyu Liu, Bolin Zhang, Liyang Li, Guangyu Huang, Canyu Zhao, Jinchuan Shi, Haokai Zhang, Hao Chen, Chunhua Shen",
+      "date": "2026-11-25",
+      "pdf": "https://arxiv.org/pdf/2611.33925v1",
+      "score": "8.0",
+      "evidence": "为机器人世界模型合成6.2万条失败轨迹",
+      "tldr": "机器人世界模型常用于评估与规划策略，但训练数据几乎全为成功演示，一旦抓取偏移或时机不当导致物体被推、倾斜或滑落，预测就会严重失真。作者提出WorldReforge，通过扰动参考抓取的位置、姿态与闭合时机，合成6.2万条仿真轨迹构成Reforge数据集，专门教世界模型学习操作失败时的物理后果。实验表明五个预训练动作条件模型在非理想情形下几乎不优于静态基线，而该方法显著改善失败场景预测，凸显系统性合成失败轨迹数据的价值。",
+      "tags": "query:robot-data",
+      "abstract_en": "Robot world models are increasingly used to evaluate and plan policies, yet robot training data are dominated by successful demonstrations. Off the happy path, when a grasp is misaligned or mistimed and the object is pushed, tilted, or slips, their predictions break down. Across five pretrained action-conditioned models, object-motion error is at most 10.4% lower than that of a static baseline that copies the first frame, and two models are worse than this baseline. We present WorldReforge, which teaches world models what happens when manipulation goes wrong. We construct the Reforge dataset of 62k simulated trajectories by perturbing reference grasps in position, orientation, and closure timing, recording each resulting push, slip, or failed pickup with ground-truth object pose, contact, and surface points. WorldReforge turns this ground truth into two training signals without additional inference cost. Interaction Alignment focuses reconstruction on the small object and contact regions that a global loss underweights, and Surface Correspondence trains backbone features to follow the same physical surface points across frames. On Cosmos3 Nano, WorldReforge reduces object trajectory error by 28.2% overall and by 35.0% on unseen objects, and it lowers the error in predicting how two actions' outcomes diverge by 43.3%. Although trained only in simulation, it also improves reconstruction on DROID and on real failure videos. Controlled data studies show that failed contact and successful holding teach complementary physics: failed contact teaches how objects respond, and holding teaches how a grasped state persists. Our code, data, and models are available at aim-uofa.github.io/WorldReforge/.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "paper_id": "202611/30/2611.29850v1-ego2wrist-bootstrapping-wrist-view-synthesis-from-egocentric-video",
+      "section": "quick",
+      "title_en": "Ego2Wrist: Bootstrapping Wrist-View Synthesis from Egocentric Video",
+      "authors": "Ziyao Zeng, Xiatao Sun, Hao Wang, Ziyu Guo, Youheng Yao, Jingcheng Ni, Shenyuan Gao, Fengyu Yang, Renrui Zhang, Bangya Liu, Daniel Rakita",
+      "date": "2026-11-23",
+      "pdf": "https://arxiv.org/pdf/2611.29850v1",
+      "score": "6.0",
+      "evidence": "从自我中心视频合成腕部视角以扩增操作数据",
+      "tldr": "腕部相机视角对机器人操作有价值，但大规模采集人类腕部视频受限于繁琐装置且干扰自然手部运动。作者提出Ego2Wrist，从更易扩展的头部自我中心视频与任务描述合成同步腕部视角，联合生成三个视角，并提出手部跨视角一致性指标在无真值时评估。该方法在约940小时配对数据上训练，为操作数据扩增提供可扩展合成途径。",
+      "tags": "query:robot-data",
+      "abstract_en": "Wrist cameras provide an action-centric view that is directly relevant to robot manipulation. However, collecting human wrist-camera videos at scale is challenging due to cumbersome setups that can interfere with natural hand movements. In contrast, head-mounted human egocentric videos are much easier to scale. We introduce Ego2Wrist, which synthesizes synchronized wrist-camera views from human egocentric videos and task descriptions. Trained on approximately 940 hours of paired head- and wrist-camera recordings, Ego2Wrist jointly generates three views. To evaluate generated wrist views without ground truth, we propose hand-centric cross-view consistency (HCC), which measures consistency between generated wrist views and corresponding hand regions in the input head view. HCC ranks model checkpoints comparably to ground-truth-based LPIPS, and human evaluators prefer HCC-selected generations in 77% of responses. Evaluated on four datasets, Ego2Wrist outperforms fine-tuned WorldWander, reducing LPIPS by 28% and receiving human preference in 76% of responses. More importantly, HCC facilitates recursive self-improvement on in-the-wild egocentric videos by selecting generated wrist views for further training. Generation quality progressively improves over three rounds. These results demonstrate a scalable approach to generating real-world wrist-view human manipulation videos for robot policy training.",
+      "source": "arxiv",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "errors": []
+}

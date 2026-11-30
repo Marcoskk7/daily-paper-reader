@@ -1,0 +1,3146 @@
+Ego2Wrist: Bootstrapping Wrist-View Synthesis from Egocentric Video
+Ziyao Zeng1
+Xiatao Sun1
+Hao Wang2
+Ziyu Guo2
+Youheng Yao1
+Jingcheng Ni3
+Shenyuan Gao4
+Fengyu Yang1
+Renrui Zhang5
+Bangya Liu6
+Daniel Rakita1
+1Yale University
+2Google DeepMind
+3Brown University
+4NVIDIA
+5Independent Researcher
+62077 AI
+Project page: https://adonis-galaxy.github.io/Ego2Wrist/
+Paired recordings
+head + wrist cameras
+In-the-wild
+egocentric video
+(Egocentric-10K)
+Rejection sampling with HCC Do hands and objects agree?
+accepted HCC 0.54
+accepted HCC 0.60
+rejected HCC 0.50
+Continue training on bootstrapped in-the-wild data
+Recursive self-improvement: round 1 → round 2 → …
+ever more
+wrist-view
+data
+Ego2Wrist
+video
+diffusion
+1
+2
+3
+4
+train
+synthesize
+head
+left wrist
+right wrist
+head video
+left wrist (generated)
+right wrist (generated)
+Figure 1. Ego2Wrist turns head-camera video into wrist-camera video and improves itself on video that has no wrist cameras. (1) The
+model is trained on recordings with head and wrist cameras. (2) It then generates both wrist videos for in-the-wild egocentric video from
+Egocentric-10K [7], which has only a head camera. (3) HCC compares each generated sample with the region around the hand in the head
+view (box) and rejects samples that disagree. (4) Training continues on the accepted samples, and the improved model generates the next
+round.
+Abstract
+Wrist cameras provide an action-centric view that is directly
+relevant to robot manipulation. However, collecting human
+wrist-camera videos at scale is challenging due to cum-
+bersome setups that can interfere with natural hand move-
+ments. In contrast, head-mounted human egocentric videos
+are much easier to scale. We introduce Ego2Wrist, which
+synthesizes synchronized wrist-camera views from human
+egocentric videos and task descriptions. Trained on ap-
+proximately 940 hours of paired head- and wrist-camera
+recordings, Ego2Wrist jointly generates three views. To eval-
+uate generated wrist views without ground truth, we propose
+hand-centric cross-view consistency (HCC), which measures
+consistency between generated wrist views and correspond-
+ing hand regions in the input head view. HCC ranks model
+checkpoints comparably to ground-truth-based LPIPS, and
+human evaluators prefer HCC-selected generations in 77%
+of responses. Evaluated on four datasets, Ego2Wrist out-
+performs fine-tuned WorldWander, reducing LPIPS by 28%
+and receiving human preference in 76% of responses. More
+importantly, HCC facilitates recursive self-improvement on
+in-the-wild egocentric videos by selecting generated wrist
+views for further training. Generation quality progressively
+improves over three rounds. These results demonstrate a
+scalable approach to generating real-world wrist-view hu-
+man manipulation videos for robot policy training.
+1. Introduction
+Wrist cameras provide an action-centric view that is directly
+relevant to robot manipulation [11, 34, 81]. However, col-
+1
+arXiv:2611.29850v1  [cs.CV]  23 Nov 2026
+
+
+lecting human wrist-camera videos at scale is challenging,
+as the camera setup is cumbersome and can interfere with
+natural hand movements. In contrast, head-mounted hu-
+man egocentric videos are much easier to scale [7, 19, 20].
+Synthesizing wrist views from these videos could therefore
+transform scalable real-world human demonstrations into
+action-centric data for robot policy training.
+Paired recordings of head and wrist cameras were rare
+until 2026, when several datasets released about a thousand
+hours of synchronized head and wrist video of people per-
+forming manipulation tasks [10, 29, 40, 45, 82]. This makes
+it possible to learn the mapping from a head video to both
+wrist videos directly (head-to-wrist synthesis, Fig. 1).
+Head-to-wrist synthesis presents two key challenges be-
+yond conventional novel-view synthesis. First, wrist cam-
+eras move with the forearms, but their trajectories cannot be
+directly inferred from head views. Existing methods either
+require known target camera trajectories [17] or estimate
+them from static views [52], neither of which is readily avail-
+able for egocentric human videos. Even with estimated wrist
+poses, depth-based reprojection provides only marginal im-
+provements (Sec. 4.6). We therefore train a video diffusion
+model that jointly generates both wrist views alongside the
+clean head view in a shared latent panel, allowing atten-
+tion to establish cross-view relationships without explicit
+geometric modeling. Second, in-the-wild egocentric videos
+lack wrist-view ground truth, making reference-based evalu-
+ation impossible. To address this, we propose hand-centric
+cross-view consistency (HCC), a ground-truth-free metric
+that measures whether generated wrist views are consistent
+with the corresponding hand regions in the input head view.
+Beyond evaluation, HCC facilitates recursive self-
+improvement using in-the-wild human egocentric videos
+without wrist-view ground truth. Specifically, we synthe-
+size wrist views for 38,657 egocentric video windows and
+select the top 30% based on HCC scores for further training
+alongside paired data. We iteratively repeat this process with
+the updated model, progressively improving generation qual-
+ity through self-generated training data. In summary, our
+contributions are:
+• We introduce Ego2Wrist, which synthesizes both wrist-
+camera views from human egocentric videos and task
+descriptions. Evaluated on four datasets, Ego2Wrist gen-
+erates wrist views consistent with the input head video
+and outperforms fine-tuned WorldWander [59], reducing
+LPIPS by 28% and achieving 76% human preference.
+• We propose hand-centric cross-view consistency
+(HCC), a ground-truth-free metric for evaluating gen-
+erated wrist views. HCC agrees with human judgments
+comparably to ground-truth-based LPIPS and provides a
+practical criterion for selecting synthetic training data.
+• We demonstrate recursive self-improvement using in-
+the-wild human egocentric videos. By iteratively gen-
+erating and selecting wrist views with HCC, Ego2Wrist
+progressively improves over three rounds of self-training.
+HCC-based selection also outperforms random selection,
+demonstrating the potential to scale wrist-view training
+data from real-world human demonstrations.
+2. Related Work
+Cross-view video synthesis.
+Exocentric-to-egocentric
+methods render the first-person view of a person seen by
+third-person cameras, from several exocentric views [42],
+with future prediction [67], by point-cloud reprojection [50],
+or by adapting pretrained video diffusion models [32, 46];
+WorldWander [59] translates in both directions with in-
+context conditioning. None of these works targets a wrist
+camera. For robots, WristWorld [52] generates one wrist
+view from two static third-person views through a predicted
+wrist pose, WARPED [16] renders a robot wrist view from
+egocentric human video with Gaussian splatting, and Plenop-
+ticDreamer [17] re-renders a head-camera video into both
+gripper views given their camera trajectories. OpenLong-
+Tail [43] completes the surround cameras of a driving rig
+from the front view, and camera-controlled video mod-
+els [5, 54, 63, 71] likewise follow a given camera path. We
+generate both wrist views of a person from a moving head
+camera, and the wrist poses are not given at inference.
+Camera-controllable video generation.
+Camera poses
+condition video generation directly [66] or as per-pixel
+Pl¨ucker embeddings [22, 58], also in video diffusion trans-
+formers [3, 4]. Most of this work assumes a pinhole camera;
+AKiRa [65], UCPE [78] and CRePE [31] use ray-based rep-
+resentations that include lens distortion. Our ray condition
+specifies the lens and mount of a target wrist camera, and
+our virtual-camera augmentation, close to that of AKiRa,
+lets one model serve wrist lenses from circular fisheye to
+rectilinear.
+Evaluating generated video without ground truth.
+FVD [62] compares distributions of videos, VBench [28]
+and
+WorldScore
+[15]
+score
+predefined
+dimensions,
+CrashTwin [9] tests whether generated multi-agent dynamics
+obey physical laws, and VideoScore [23] and WorldModel-
+Bench [38] train vision-language models on human ratings.
+LPIPS [79] agrees well with human similarity judgments but
+needs a reference. MEt3R [2] measures multi-view consis-
+tency without a reference by warping one view into another
+with DUSt3R [64]; dense matchers such as MASt3R [37],
+DINO features [8, 49, 56] and CLIP [53] also relate views.
+HCC asks a narrower question, whether a generated wrist
+view shows the content of the head view around the same-
+side hand, and we compare it with MASt3R, CLIP and
+MEt3R.
+2
+
+
+Learning manipulation from human and synthetic video.
+A hand-centric camera improves training efficiency and
+out-of-distribution generalization [26], and ALOHA [81],
+DROID [34] and UMI [11] record wrist cameras. Human
+egocentric video is easier to collect at scale [7, 19, 20], some-
+times together with touch [39], and it is used to pretrain
+representations [48] and to learn manipulation with 3D hand
+tracking [25, 33]. Phantom [36], Masquerade [35] and Dex-
+UMI [68] replace the human arm or hand by a robot within
+the recorded view, whereas we synthesize views that were
+not recorded. Video generation also supplies robot data, for
+planning [14], as an interactive simulator [70], as synthetic
+training videos [30], and with tactile conditioning [77]. Self-
+training methods keep the model samples that pass a reward
+or a verifier and fine-tune on them [13, 21, 57, 72], and large
+image-text datasets are filtered with a learned score [18];
+HCC plays this role for synthesized wrist views. Training a
+generative model on its own samples can degrade it unless
+enough real data enters every round [1, 6, 55]; our loop keeps
+the full real stream in every round and adds the bootstrapped
+windows at about one in four.
+3. Method
+3.1. Problem setup
+Given a head-camera video H of T=49 frames and a one-
+line description c of the task, we generate the two wrist-
+camera videos Wl and Wr of the same interval, each view at
+384×512 pixels. Optionally, the user also specifies the target
+wrist cameras κl and κr, each given by a lens model, a field
+of view, and a mounting pose. Training uses paired record-
+ings in which the head and wrist cameras run synchronously
+(Sec. 4.1). At test time only H and c are available, and the
+wrist cameras are not observed.
+A wrist camera is strapped to the forearm, so its pose is
+not visible from the head, and explicit reprojection helps
+little (Sec. 4.6). We therefore learn the mapping end to end,
+with the head video, both wrist views and the text in one
+attention context.
+3.2. Panel diffusion
+Latent panel.
+We build on Wan2.2-Fun-5B-InP1, the in-
+painting variant of the Wan latent video diffusion model [60],
+trained with flow matching [41, 44] and conditioned on a
+masked reference video. Its VAE compresses each view by
+16× in space and 4× in time. We encode the three views
+separately and concatenate the latents along the width into a
+panel
+Z = [ zh | zl | zr ] ,
+zv = E(Vv),
+(1)
+which the transformer processes as one token sequence. Ev-
+ery wrist token can therefore attend to every head token
+1https://huggingface.co/alibaba-pai/Wan2.2-Fun-
+5B-InP
+and to the other wrist, which lets the model carry content
+from the head view into each wrist view without an explicit
+geometric model and keeps the two wrists consistent.
+Conditioning.
+The head latent fills the head columns of
+the noisy input, with their timestep set to zero, and of the
+inpainting reference, whose mask marks them as known; the
+wrist columns of the reference hold a grey video marked as
+unknown. The task description is encoded by umT5 [12]
+and enters through cross-attention. Language can resolve
+ambiguities that a single view leaves open [73, 74, 76]; here
+it tells the model which object and action to render where
+the head view is uninformative. We fine-tune the transformer
+with LoRA [27] of rank 64.
+Training.
+For a panel Z, we draw a noise level σ, noise ϵ,
+and form xσ = (1 −σ)Z + σϵ in the wrist columns while
+the head columns stay clean. The network vθ predicts the
+velocity, and the loss is taken over the wrist columns only:
+L = EZ,σ,ϵ
+(vθ(xσ, σ, y, c) −(ϵ −Z))wrist
+2
+2 ,
+(2)
+where y is the inpainting reference. With probability 0.1
+each, we drop the head video, replacing it by the grey latent
+in both the input and the reference, and the text.
+Head guidance.
+Dropping the head during training gives
+an unconditional branch v∅. At inference we apply classifier-
+free guidance [24] to the head condition only, ˆv = v∅+
+w (vh−v∅), where both branches see the same text. Without
+guidance (w=1) the samples are blurrier than real wrist
+video, because the model averages over the many wrist views
+that are compatible with the head view. We select w=3 from
+{1, 3, 5} on the validation set (Sec. 4.6) and sample with 30
+Euler steps.
+3.3. Camera-conditioned generation
+The four datasets use different wrist cameras, from circular
+fisheye lenses to pinhole views, and the wrist cameras of
+robots differ again. A model trained on this mixture learns
+the camera from the data source and cannot be told which
+camera to render, so we make the target camera an input.
+Ray conditioning.
+As in recent lens-aware camera encod-
+ings [31, 65, 78], we describe a camera by its viewing rays
+rather than by a pinhole matrix. Each latent token receives
+the ray directions of its footprint, a validity flag for pixels
+outside the image circle, and a code of the mounting position.
+An MLP and zero-initialized linear layers add this condition
+to the hidden states of every transformer block, so the model
+starts identical to the unconditioned one. Lens models come
+from AnyCalib [61] (Sec. C).
+3
+
+
+(a) Panel diffusion
+trained
+frozen
+head
+left
+right
+“Sort paper clips
+or binder clips into
+a storage box.”
+camera-conditioned model only
+(b) Virtual cameras
+real
+pinhole
+same lens
+equidistant
+(c) HCC: hand-centric cross-view consistency
+hand
+object
+scene
+P
+Q
+HCC = 1
+2 (P+Q)
+VAE
+Wan2.2 DiT ×N
+LoRA
+umT5
+MLP
+VAE
+head
+region
+generated
+Figure 2. Ego2Wrist generates the two wrist views next to the head view in one panel, and HCC checks the result against the head
+view. (a) The head video and the two wrist videos are encoded and placed side by side. A frozen video diffusion transformer with LoRA
+adapters denoises the wrist parts while the head part stays clean, so the wrist views can attend to the head view. Dashed: the camera branch
+of the camera-conditioned model. (b) Wrist cameras have different configurations, so training frames are re-rendered into random virtual
+cameras. The grid shows how each lens bends the same directions. (c) HCC compares image patches of the generated wrist frame with the
+head-view region: the area around the same-side hand in the head frame. P (solid arrows): does each patch at the center of the wrist view
+have a similar patch in the head-view region? It is low when the wrist view shows content absent from the head view. Q (dashed arrows):
+does each patch of the head-view region have a similar patch in the wrist view? It is low when the wrist view misses the hand or the object.
+Virtual-camera augmentation.
+Training data cover only
+a few cameras, so we synthesize others: each view of a
+training sample is re-rendered into a random virtual camera
+that changes the lens, the field of view and the orientation
+(Fig. 2b). The image and its ray map are rendered with
+the same camera model, so the image always agrees with
+its condition. We remove the sentence that describes the
+recording device from the text, so that the camera is not
+entangled with the prompt [75]. Ranges and probabilities
+are in Tab. S3.
+3.4. Hand-centric cross-view consistency (HCC)
+On in-the-wild video there is no real wrist video, so refer-
+ence metrics such as LPIPS [79] cannot be computed. We
+instead compare the generated wrist view with the part of the
+head view that the wrist camera observes: a region around
+the same-side hand, which shows the hand, the object it
+manipulates and the nearby scene. Hand-centric cross-view
+consistency (HCC) measures whether the generated wrist
+view and this region show the same content.
+For each of 13 frames (t = 0, 4, . . . , 48), we detect the
+same-side hand in the head frame with the WiLoR detec-
+tor [51], falling back to OWLv2 [47] for gloved hands, and
+take a square region Rt centered on the hand whose side is
+2.5 times the longer side of the box. We extract DINOv3 [56]
+patch features from the head frame and from the generated
+wrist frame, giving unit vectors hj and wi. Precision mea-
+sures whether the center of the wrist view appears in the
+region, and recall measures whether the region appears any-
+where in the wrist view:
+Pt =
+1
+|C|
+X
+i∈C
+max
+j∈Rt w⊤
+i hj,
+Qt =
+1
+|Rt|
+X
+j∈Rt
+max
+i
+w⊤
+i hj,
+(3)
+where C is the central half of the wrist frame in each direc-
+tion. HCC of a wrist is the mean of 1
+2(Pt + Qt) over the
+frames in which its hand is detected, and HCC of a sample
+is the mean over the two wrists. Each direction takes the
+nearest neighbor of every patch, as BERTScore [80] does
+for tokens, rather than one-to-one correspondences, because
+the two views differ strongly in scale and overlap only partly.
+Verified correspondences (MASt3R inliers [37]) agree less
+with human judgments; the cost of our choice is that HCC
+checks what the wrist view shows but not where it shows
+it (Sec. D.2). HCC does not use the wrist ground truth, the
+camera parameters, or any learned component trained on our
+data.
+3.5. Recursive self-improvement with bootstrapped
+data
+HCC also lets the model learn from unlabeled egocentric
+video. We cut head-only videos into windows, keep those in
+which the wearer handles an object with both hands visible,
+caption them with a vision-language model, and let the cur-
+rent model generate both wrist videos for each window. We
+call these samples bootstrapped data. HCC then serves for
+rejection sampling: we accept the samples in the top 30% of
+HCC and reject the rest. The accepted samples are added to
+the paired training stream, so that every training step sees the
+same real data as before plus a share of bootstrapped data,
+and training continues from the current model. Repeating
+4
+
+
+these steps with the updated model and new unlabeled video
+is recursive self-improvement (Fig. 1). One sample is gener-
+ated per window, so the selection acts across inputs; we do
+not use HCC to choose among samples of the same input,
+where it is not reliable (Sec. 4.4).
+4. Experiments
+4.1. Setup
+Data.
+We train on four datasets of synchronized head and
+wrist video of people performing manipulation tasks, 940
+hours in total: EgoPro [40] (771 hours, pinhole wrist cam-
+eras), EgoTouch [82] (15, circular fisheye), EgoViz [29] (41,
+wide angle) and HumanTouch [10, 45] (114, wide angle).
+Splits keep whole recording units apart (Sec. B.1). The
+standard test set has 375 clips of 49 frames from the four
+datasets; 71 of its EgoPro clips come from environments that
+never appear in training. A separate validation set of 120
+clips is used to choose the guidance weight.
+Decisions made on test clips.
+Three decisions about our
+own training schedule, none involving a baseline, used test
+clips: when to switch to the full resolution and when to
+start the final learning-rate decay were decided on 200 clips
+from the test splits, 118 of them in the standard test set, and
+the final stage starts from the raw rather than the averaged
+long-run weights, which were slightly better on the stan-
+dard test set (0.379 against 0.382, far less than the gap to
+any baseline). On the 257 clips that were never monitored
+(Tab. 1, Unmon.), the gap to WorldWander, −0.153 [−0.162,
+−0.145], is slightly larger than on all 375.
+Metrics.
+Our main metric is LPIPS [79] (AlexNet features)
+between the generated and the real wrist video, averaged
+over frames and both wrists. When people compare two
+checkpoints of our model (Sec. 4.4), LPIPS agrees with
+them about as well as two people agree with each other. We
+also report layout PSNR, the PSNR after shrinking each
+frame by 16 in each direction, which measures whether the
+coarse layout is right. All comparisons are paired by clip: we
+report the mean difference with a 95% confidence interval
+from 10,000 bootstrap resamples of clips, and the share of
+clips on which the first method is better.
+Baselines.
+We compare against four baselines. Untuned
+Wan2.2 is the base model with our conditioning but without
+fine-tuning. Head-view crop crops the head video around the
+same-side hand; it tests whether a wrist view is more than a
+zoomed head view. Another clip’s wrist video is the real wrist
+video of a different clip from the same dataset: realistic, but
+with the wrong content. WorldWander [59] translates videos
+between egocentric and exocentric viewpoints with a video
+diffusion model of the same backbone family and without
+camera poses, which makes it the closest prior method that
+can be trained on our data. We fine-tune it on our training
+data with its public recipe and sample it with its own settings
+(Sec. A.5).
+Implementation.
+We fine-tune LoRA weights of rank 64
+on 49 frames at 384×512 per view and evaluate an EMA of
+the weights; the training schedule and all hyperparameters
+are in Sec. A.
+4.2. Comparison with baselines
+In Tab. 1, Ego2Wrist reaches an LPIPS of 0.365, and its
+output is specific to the input clip: the real wrist video of
+another clip is fully realistic, yet ours is better by −0.217
+[−0.228, −0.206]. On the 71 EgoPro clips from unseen
+environments, LPIPS is 0.421, as on all EgoPro clips (0.419).
+The model uses the head view.
+A video model could
+produce plausible wrist views from the text and the dataset
+prior alone, so we replace the head video by that of another
+clip from the same dataset while keeping the text. With w=1,
+LPIPS rises from 0.374 to 0.575 (paired difference −0.201
+[−0.211, −0.191], correct head video better on 98% of the
+clips), and the gap is significant on each dataset.
+Comparison with WorldWander.
+Against WorldWander,
+the paired LPIPS difference is −0.145 [−0.152, −0.137],
+a relative change of −28%, and lower on 98% of the clips;
+without fine-tuning, WorldWander reaches 0.787 on the 96
+clips we ran it on, where Ego2Wrist reaches 0.365. The gap
+holds on every dataset, from −0.081 on EgoViz to −0.193
+on HumanTouch, and layout PSNR is higher by +4.24 dB.
+WorldWander often produces a plausible hand and object
+from the wrong viewpoint, while our wrist views keep the
+layout of the real ones (Fig. 3). In a human study, 5 raters
+see the head video and the real wrist videos of 48 test clips
+and choose which of two unnamed outputs, ours or World-
+Wander’s, is closer to the real one. They prefer ours in 76%
+[69%, 83%] of their answers; the preference holds on Ego-
+Touch (78%), EgoViz (81%) and HumanTouch (89%) and
+is not significant on EgoPro (58% [44%, 72%]). This com-
+parison, however, is not at matched compute: WorldWander
+is fine-tuned from its released weights on 128K windows
+and Ego2Wrist from the base model on about 2M (Secs. A.1
+and A.5). With fewer windows (48,000) and 395 of the 940
+hours of data, our first stage was already close to WorldWan-
+der without guidance (0.519 against 0.510). This comparison
+thus does not separate architecture from training budget; the
+evidence above that the output follows the input clip and its
+head view does not depend on this baseline.
+5
+
+
+LPIPS ↓
+All clips
+Method
+EgoPro
+EgoTouch
+EgoViz
+HumanTouch
+All
+Unmon.
+Layout PSNR ↑
+Ours better
+Untuned Wan2.2 [60]
+0.841
+0.997
+0.891
+0.932
+0.920
+0.918
+8.68
+100%
+Head-view crop
+0.744
+0.812
+0.792
+0.752
+0.777
+0.769
+8.49
+100%
+Another clip’s wrist video
+0.650
+0.461
+0.604
+0.657
+0.582
+0.591
+11.40
+97%
+WorldWander [59], fine-tuned
+0.548
+0.415
+0.577
+0.542
+0.510
+0.504
+12.88
+98%
+Ego2Wrist, w=1
+0.425
+0.264
+0.496
+0.360
+0.374
+0.359
+17.18
+Ego2Wrist, w=3
+0.419
+0.248
+0.496
+0.349
+0.365
+0.351
+17.11
+Table 1. Ego2Wrist has the lowest LPIPS on every dataset (standard test set, 375 clips). LPIPS compares the generated with the
+real wrist videos (lower is better), and layout PSNR measures the coarse layout (higher is better). “Ours better” is the share of clips on
+which Ego2Wrist (w=3) beats the method of that row. In a human study with the real wrist videos shown, people prefer Ego2Wrist over
+WorldWander in 76% of answers. w is the head-guidance weight. Unmon.: the 257 clips never monitored during training (Sec. 4.1).
+head
+real wrists
+Ego2Wrist (ours)
+WorldWander
+LPIPS
+EgoPro
+ours
+0.409
+WW
+0.520
+EgoTouch
+ours
+0.340
+WW
+0.486
+EgoViz
+ours
+0.562
+WW
+0.639
+HumanTouch
+ours
+0.306
+WW
+0.455
+Figure 3. Ego2Wrist keeps the viewpoint and layout of the real wrist view, while WorldWander often shows the hand and object from
+a wrong viewpoint. Each row is one test clip: the head input, then the left and right wrist views from the real cameras, from Ego2Wrist
+(w=3) and from WorldWander fine-tuned on our data. Numbers on the right are LPIPS (lower is better). The rows are typical cases: for
+each dataset we show the clip with the median LPIPS gap between the two methods, among 82 test clips drawn without looking at any score.
+4.3. Camera control
+As a side capability, the camera-conditioned model of
+Sec. 3.3 renders the wrist views in a requested camera
+(Sec. A.4). We request a narrower, a rotated or a fisheye cam-
+era and score against the real wrist video re-rendered into it.
+The oracle generates in the native camera with Ego2Wrist
+and re-renders the output with the renderer that produced
+the reference. The condition closes 81%, 74% and 73% of
+the gap between the model without it and the oracle, and the
+oracle stays better on each camera (oracle minus condition:
+−0.030, −0.061 and −0.029). On the native cameras the
+condition costs +0.012, so we report Ego2Wrist without it
+in Tab. 1. For cameras inside the native view, generating
+in the native camera and re-rendering is therefore the better
+choice; the condition could matter for wider cameras, which
+re-rendering cannot produce and which we cannot evaluate
+without such recordings.
+4.4. Evaluating without ground truth
+Agreement with people.
+In a first study, people saw the
+real video of one wrist camera and two generated videos
+of it, from different checkpoints of our model or different
+samples of one checkpoint, and chose the one closer to the
+real video (949 answers from 5 raters; Sec. H). When two
+checkpoints are compared, HCC agrees with people as well
+as LPIPS does, although it does not see the real wrist video
+(Fig. 4a, +0.441 against +0.410), and it is above the other
+scores we tested that need no ground truth. Matching against
+the region around the hand rather than the whole head frame
+raises the agreement from +0.394 to +0.441 (overlapping
+intervals). We chose the region size on these answers; all
+three sizes we tried stay at or above LPIPS (0.414, 0.441 and
+0.431 for 1.5, 2.5 and 4 times the hand box). On samples
+6
+
+
+−0.2
+0
+0.2
+0.4
+human
+−0.2
+0
+0.2
+0.4
+human
+0.5
+0.6
+0.7
+0.8
+0.9
+0.84
+0.75
+0.64
+0.63
+0.54
+0.65 with the mirror test
+(a) Agreement with human choices
+Across checkpoints
+Same model
+Ours
+LPIPS (uses GT)
+DINOv3, whole frame
+MASt3R
+CLIP
+MEt3R
+Spearman correlation with the human choice
+(b) Detecting corrupted real wrist videos
+Other clip
+Drift to another scene
+Rotated 180°
+Halves swapped
+Mirrored
+AUROC, real vs. corrupted (0.5 = chance)
+Figure 4. HCC agrees with people as well as LPIPS does, al-
+though it never sees the real wrist video. (a) People chose the
+better of two generated videos, and the bars show how well each
+score predicts their choice (Spearman correlation, 95% CIs). Left:
+the two videos come from different checkpoints (407 answers).
+Right: they are two samples of the same checkpoint (542 answers),
+where every score is weak. Ours: HCC. Dashed line: agreement
+between two people. (b) How often HCC ranks a real wrist video
+above a corrupted copy (0.5 is chance). It detects wrong content
+well and geometric changes such as mirroring less well. Open
+circle: with an explicit test for mirrored layouts.
+of the same model, agreement is lower for every score and
+between two people (HCC +0.197, LPIPS +0.104, people
+0.22).
+A test on new data.
+HCC was designed after the answers
+above were collected, so a second study, collected after HCC
+was fixed, tests it on in-the-wild video. On 48 Egocentric-
+10K windows, people compared our wrist videos with World-
+Wander’s without wrist ground truth. They prefer ours in
+51% [42%, 61%] of their answers, a tie, and HCC agrees
+with their choice in 69% [60%, 77%] of the answers (Sec. H).
+Corrupted videos.
+We corrupt real wrist videos and ask
+whether HCC prefers the original (Fig. 4b). HCC detects a
+wrist video from another clip (AUROC 0.84, against 0.81
+for MASt3R and 0.47 for MEt3R) and a gradual drift to
+another scene (0.75), and it is weaker on geometric edits that
+keep the content, such as rotation or mirroring: it measures
+whether the right content appears, not where it appears.
+What HCC cannot do.
+HCC cannot choose among sam-
+ples of one input: among eight samples, picking the one
+with the best HCC captures only 14% of the gain of picking
+by LPIPS, and a ranker trained on several GT-free features
+captures 5%. HCC is also sensitive to blur. On 82 test clips
+not selected by any score, our unguided samples (w=1),
+which are blurrier than real video, score below WorldWander
+(−0.012 [−0.018, −0.006]), although LPIPS prefers them
+on 80 clips. With head guidance the samples are sharper and
+HCC prefers Ego2Wrist (+0.013 [+0.008, +0.019], 56 of
+82 clips), in the same direction as LPIPS (79 of 82). Clip by
+clip, the two agree only weakly across methods: WorldWan-
+der’s errors lie mostly in viewpoint and layout, which HCC
+does not check.
+Where HCC can be used.
+HCC asks whether the content
+around the hand in the head view appears in the wrist view,
+and a copy of that region satisfies this best: the head-view
+crop of Tab. 1, which LPIPS ranks last, scores 0.781 against
+0.619 for the real wrist video (Sec. D.7). As a reward, HCC
+would teach a model to copy the head view; as a metric to
+compare methods, it would rank a method that copies above
+the real video. To select training data, it only ranks windows
+that one model has synthesized: the model is trained on the
+windows that HCC keeps, never on the score itself. The
+selection does not favor copies either: the kept windows
+are slightly closer to their head-view crop than the dropped
+ones (LPIPS −0.014 [−0.016, −0.012]), but by as much
+as they are closer to the crop of an unrelated window, and
+none of them is as close to its crop as the closest 5% of
+real wrist videos (Sec. D.7). We therefore use HCC to rank
+checkpoints of one model and to select its training data, and
+compare methods with LPIPS and people.
+4.5. Recursive self-improvement
+Does selection help?
+We generate wrist videos for 38,657
+windows of in-the-wild egocentric video from Egocentric-
+10K [7], which has no wrist cameras, and keep the 11,597
+with the highest HCC (HCC ≥0.535; Fig. 5, left). The
+kept windows come from 81 of the 85 factories in the pool,
+so HCC does not narrow the data to a few scenes. Before
+scoring, we drop windows whose wrists show a circular-
+fisheye look that the target wrist camera never produces
+(Sec. B.3). In this first round we compare with a random
+control: the same number of windows drawn at random from
+the same pool. Each arm continues training from Ego2Wrist
+(M0) for 4,000 steps with two seeds, with the bootstrapped
+samples added to the real stream at about one in four. The
+decision rule was fixed before training: selection must beat
+random selection and the starting model.
+Data selected by HCC is better than random data, by
+−0.0020 [−0.0036, −0.0007] on the standard test set.
+Random data leaves the model where it started (+0.0009
+[−0.0005, +0.0026]), while selected data gives a small
+gain (−0.00111 [−0.00236, −0.00003]).
+On the larger
+extended EgoPro set (600 clips), neither selected −ran-
+dom (+0.0002 [−0.00004, +0.0005]) nor selected −start
+(+0.0003 [−0.0003, +0.0009]) is significant (Sec. F).
+7
+
+
+0
+0
+5.3
+17.5
+10.7
+35.6
+16.1
+53.6
+−10
+−8
+−6
+−4
+−2
+0
+2
+ΔLPIPS vs. M0 (×10−3)
+better
+selected (h)
+candidates (h)
+selected data
+random data
+head
+wrists
+score 0.58
+score 0.55
+kept (top 30%)
+score 0.46
+score 0.46
+dropped
+change in LPIPS over rounds
+Figure 5. Training on its own HCC-selected wrist videos improves the model round after round. Left: in-the-wild windows with
+the head frame (top), the generated wrists (bottom) and their HCC. The top 30% are kept for training (11,597 of 38,657) and the rest are
+dropped; shown are random draws from the kept and from the bottom 30%. Right: LPIPS on the standard test set relative to the starting
+model M0 after each round (lower is better, 95% CIs). Teal: trained on HCC-selected data (M1 to M3). Grey: trained on the same amount of
+randomly chosen data in the first round; M1 and the random point are the seed pair that continues. The axis gives the cumulative hours of
+selected and of candidate video.
+Does the model keep improving?
+M1, the selected-data
+model of the seed with the lower validation LPIPS, synthe-
+sizes wrist videos for 39,780 new windows, HCC keeps the
+top 30%, and training continues for another 4,000 steps to
+give M2; a third round gives M3 in the same way (39,648
+new windows; Sec. F). Each round trains on windows that
+earlier rounds did not use: the second round draws on work-
+ers absent from the first, and the third on new windows
+of the same videos.
+The rule of each round, fixed be-
+fore training, compares the new model with the previous
+one. M2 improves on the extended EgoPro set (−0.0014
+[−0.0019, −0.0008]); on the standard set the difference
+has the same size, and its interval ends just below zero
+(−0.0014 [−0.0028, −0.00001]). M3 improves on M2 on
+both the standard set (−0.0035 [−0.0057, −0.0016]) and
+the extended EgoPro set (−0.0025 [−0.0030, −0.0021]).
+Over three rounds, M3 is better than M0 on the standard
+set (−0.0068 [−0.0100, −0.0040]; Fig. 5, right) and on the
+extended EgoPro set (−0.0035 [−0.0044, −0.0026]), and
+the third round gains no less than the second. These gains
+are small in absolute terms, yet three rounds reach 80% of
+the gain of head guidance (Sec. 4.6) without its doubled
+sampling cost.
+People agree with the selection. In the second study,
+raters compare two windows of the same source video, one
+kept by HCC and the nearest one it drops. They prefer the
+kept window in 77% [69%, 83%] of their answers (Sec. H).
+Each window has a single sample, so this shows that HCC
+keeps windows whose synthesis people prefer, not that it
+would pick the better of two samples of one window.
+4.6. Ablations
+Head guidance.
+On the validation set, the paired LPIPS
+difference of w=3 against w=1 is −0.0097 [−0.0134,
+−0.0062], while w=5 gives no reliable gain (Tab. S2). On
+the test set, run once with the chosen weight, the gain
+is −0.0085 [−0.0115, −0.0058] and layout PSNR is un-
+changed (−0.07 dB). Guidance mainly sharpens the output,
+and it doubles the sampling cost.
+Explicit geometry.
+We also tried an explicit hint: the head
+frame reprojected into the wrist view with monocular depth
+and an estimated wrist pose. With a wrist pose estimated
+from the real wrist frames, the hint helps by only −0.0043,
+and the gain shrinks as the pose error grows and is no longer
+significant with 20◦or 40◦of pose error (−0.0015 at 40◦).
+Adding zoomed crops of the hands from the head view as ex-
+tra inputs makes the result slightly worse (+0.0039). These
+are short runs against a control trained on the same schedule
+(Sec. A.3); the panel model already extracts what these hints
+provide.
+5. Limitations and conclusion
+Our comparison with WorldWander is not at matched com-
+pute (Sec. 4.2). HCC agrees with people when ranking
+checkpoints of one model and when selecting training win-
+dows, but it penalizes blur more than errors of viewpoint
+and layout and cannot choose among samples of the same
+input, so comparisons between methods should rest on refer-
+ence metrics and human judgments. The gains of recursive
+self-improvement are small, and the first round shows no
+measurable change on the extended EgoPro set. Finally, the
+generated wrist views carry less contact information than the
+head view they are generated from, and the timing of contact
+is less accurate than in real wrist video (Sec. E); data that
+records contact or force [39, 69, 77] could close this gap,
+and we have not yet trained a policy on synthesized wrist
+views.
+We presented Ego2Wrist, which turns head-camera video
+into both wrist-camera videos, and HCC, a cross-view score
+8
+
+
+that evaluates the result without wrist ground truth and se-
+lects bootstrapped training data. The three rounds of self-
+improvement drew on only 53.6 hours of in-the-wild video
+from a corpus that holds far more, so larger pools and more
+rounds are a direct next step. HCC uses neither wrist ground
+truth, camera parameters nor any component trained on our
+data, so the same loop applies to any head-camera corpus.
+Together they are a step toward turning the large body of
+human egocentric video into the form that wrist-camera poli-
+cies consume.
+LLM Usage Statement
+A vision-language model, Gemini 4 Argon (Google), is
+part of the data pipeline: it screens the in-the-wild windows
+and writes their captions (Secs. B.3 and 3.5). Beyond this,
+the authors used an LLM coding agent, Claude Code (An-
+thropic). Under the authors’ direction, it wrote much of the
+training, evaluation, analysis and data-processing code, and
+it scheduled, ran and monitored experiments and computed
+their statistics over many steps with limited step-by-step
+direction. Claude was also used to draft and edit text, to
+summarize related work and to produce figures, and Chat-
+GPT (OpenAI) was used to edit text; the authors reviewed
+and revised all of it. The authors obtained reviewer-style
+feedback on the manuscript from Claude and from ChatGPT.
+The research questions, claims and conclusions are the
+authors’; LLMs only helped to refine how they are worded.
+Every number in the text is generated from the experiment
+logs, and the authors take full responsibility for all content.
+References
+[1] Sina Alemohammad, Josue Casco-Rodriguez, Lorenzo Luzi,
+Ahmed Imtiaz Humayun, Hossein Babaei, Daniel LeJeune,
+Ali Siahkoohi, and Richard G. Baraniuk. Self-consuming
+generative models go MAD. In ICLR, pages 53581–53608,
+2024. 3
+[2] Mohammad Asim, Christopher Wewer, Thomas Wimmer,
+Bernt Schiele, and Jan Eric Lenssen. MEt3R: Measuring
+multi-view consistency in generated images. In CVPR, pages
+6034–6044, 2025. 2, 19
+[3] Sherwin Bahmani, Ivan Skorokhodov, Guocheng Qian, Ali-
+aksandr Siarohin, Willi Menapace, Andrea Tagliasacchi,
+David B. Lindell, and Sergey Tulyakov. AC3D: Analyzing
+and improving 3D camera control in video diffusion trans-
+formers. In CVPR, pages 22875–22889, 2025. 2
+[4] Sherwin Bahmani, Ivan Skorokhodov, Aliaksandr Siarohin,
+Willi Menapace, Guocheng Qian, Michael Vasilkovsky, Hsin-
+Ying Lee, Chaoyang Wang, Jiaxu Zou, Andrea Tagliasacchi,
+David Lindell, and Sergey Tulyakov. VD3D: Taming large
+video diffusion transformers for 3D camera control. In ICLR,
+pages 66712–66737, 2025. 2
+[5] Jianhong Bai, Menghan Xia, Xiao Fu, Xintao Wang, Lianrui
+Mu, Jinwen Cao, Zuozhu Liu, Haoji Hu, Xiang Bai, Pengfei
+Wan, and Di Zhang. ReCamMaster: Camera-controlled gen-
+erative rendering from a single video. In ICCV, pages 14834–
+14844, 2025. 2
+[6] Quentin Bertrand, Avishek Joey Bose, Alexandre Duplessis,
+Marco Jiralerspong, and Gauthier Gidel. On the stability of
+iterative retraining of generative models on their own data. In
+ICLR, pages 12137–12165, 2024. 3
+[7] Build AI. Egocentric-10K. https://huggingface.
+co / datasets / builddotai / Egocentric - 10K,
+2025. Dataset. 1, 2, 3, 7, 17
+[8] Mathilde Caron, Hugo Touvron, Ishan Misra, Herv´e J´egou,
+Julien Mairal, Piotr Bojanowski, and Armand Joulin. Emerg-
+ing properties in self-supervised vision transformers. In ICCV,
+pages 9650–9660, 2021. 2
+[9] Nuo Chen, Lulin Liu, Zihao Li, Ziyao Zeng, Zihao Zhu,
+Wenyan Cong, Junyuan Hong, Yunhao Yang, Zhengzhong Tu,
+Yan Wang, Boris Ivanovic, Marco Pavone, Zhangyang Wang,
+Yang Zhou, and Zhiwen Fan. A physics-grounded benchmark
+for multi-agent dynamics in world models. arXiv preprint
+arXiv:2606.28757, 2026. 2
+[10] Tianxing Chen, Wenwei Lin, Chuqiao Lyu, Peicheng Xiang,
+Junyuan Tang, Tian Nian, Zijian Cai, Kehe Ye, Chenze Yu,
+Wenxuan Zhu, Eric J. Chen, Yan Qin, Yue Chen, Tongyu
+Wu, Junhao Gong, Kai-Chong Lei, Jiahao Zhang, Kailun
+Su, Qiwei Liang, Renjing Xu, Ping Luo, and Wenbo Ding.
+Spark-0: Scaling spatially aligned tactile pretraining for robot
+dexterous manipulation. arXiv preprint arXiv:2610.22342,
+2026. 2, 5, 16, 22
+[11] Cheng Chi, Zhenjia Xu, Chuer Pan, Eric Cousineau, Ben-
+jamin Burchfiel, Siyuan Feng, Russ Tedrake, and Shuran
+Song. Universal manipulation interface: In-the-wild robot
+teaching without in-the-wild robots. In Robotics: Science and
+Systems (RSS), 2024. 1, 3
+[12] Hyung Won Chung, Xavier Garcia, Adam Roberts, Yi Tay,
+Orhan Firat, Sharan Narang, and Noah Constant. UniMax:
+Fairer and more effective language sampling for large-scale
+multilingual pretraining. In ICLR, 2023. 3
+[13] Hanze Dong, Wei Xiong, Deepanshu Goyal, Yihan Zhang,
+Winnie Chow, Rui Pan, Shizhe Diao, Jipeng Zhang, Kashun
+Shum, and Tong Zhang. RAFT: Reward rAnked FineTuning
+for generative foundation model alignment. Transactions on
+Machine Learning Research (TMLR), 2023. 3
+[14] Yilun Du, Sherry Yang, Bo Dai, Hanjun Dai, Ofir Nachum,
+Josh Tenenbaum, Dale Schuurmans, and Pieter Abbeel. Learn-
+ing universal policies via text-guided video generation. In
+NeurIPS, pages 9156–9172, 2023. 3
+[15] Haoyi Duan, Hong-Xing Yu, Sirui Chen, Li Fei-Fei, and
+Jiajun Wu. WorldScore: A unified evaluation benchmark for
+world generation. In ICCV, pages 27713–27724, 2025. 2
+[16] Harry Freeman, Chung Hee Kim, Jenny Wang, and George
+Kantor. WARPED: Wrist-aligned rendering for robot pol-
+icy learning from egocentric human demonstrations. arXiv
+preprint arXiv:2604.10809, 2026. 2
+[17] Xiao Fu, Shitao Tang, Min Shi, Xian Liu, Jinwei Gu, Ming-
+Yu Liu, Dahua Lin, and Chen-Hsuan Lin. Plenoptic video
+generation. In CVPR, pages 16142–16152, 2026. 2
+[18] Samir Yitzhak Gadre, Gabriel Ilharco, Alex Fang, Jonathan
+Hayase, Georgios Smyrnis, Thao Nguyen, Ryan Marten,
+9
+
+
+Mitchell Wortsman, Dhruba Ghosh, Jieyu Zhang, Eyal Orgad,
+Rahim Entezari, Giannis Daras, Sarah Pratt, Vivek Ramanu-
+jan, Yonatan Bitton, Kalyani Marathe, Stephen Mussmann,
+Richard Vencu, Mehdi Cherti, Ranjay Krishna, Pang Wei Koh,
+Olga Saukh, Alexander Ratner, Shuran Song, Hannaneh Ha-
+jishirzi, Ali Farhadi, Romain Beaumont, Sewoong Oh, Alex
+Dimakis, Jenia Jitsev, Yair Carmon, Vaishaal Shankar, and
+Ludwig Schmidt. DataComp: In search of the next generation
+of multimodal datasets. In NeurIPS Datasets and Benchmarks
+Track, pages 27092–27112, 2023. 3
+[19] Kristen Grauman, Andrew Westbury, Eugene Byrne, Zachary
+Chavis, Antonino Furnari, Rohit Girdhar, Jackson Hamburger,
+Hao Jiang, Miao Liu, Xingyu Liu, Miguel Martin, Tushar
+Nagarajan, Ilija Radosavovic, Santhosh Kumar Ramakrish-
+nan, Fiona Ryan, Jayant Sharma, Michael Wray, Meng-
+meng Xu, Eric Zhongcong Xu, Chen Zhao, Siddhant Bansal,
+Dhruv Batra, Vincent Cartillier, Sean Crane, Tien Do, Morrie
+Doulaty, Akshay Erapalli, Christoph Feichtenhofer, Adri-
+ano Fragomeni, Qichen Fu, Abrham Gebreselasie, Cristina
+Gonz´alez, James Hillis, Xuhua Huang, Yifei Huang, Wenqi
+Jia, Weslie Khoo, J´achym Kol´aˇr, Satwik Kottur, Anurag Ku-
+mar, Federico Landini, Chao Li, Yanghao Li, Zhenqiang Li,
+Karttikeya Mangalam, Raghava Modhugu, Jonathan Munro,
+Tullie Murrell, Takumi Nishiyasu, Will Price, Paola Ruiz,
+Merey Ramazanova, Leda Sari, Kiran Somasundaram, Au-
+drey Southerland, Yusuke Sugano, Ruijie Tao, Minh Vo,
+Yuchen Wang, Xindi Wu, Takuma Yagi, Ziwei Zhao, Yunyi
+Zhu, Pablo Arbel´aez, David Crandall, Dima Damen, Gio-
+vanni Maria Farinella, Christian Fuegen, Bernard Ghanem,
+Vamsi Krishna Ithapu, C. V. Jawahar, Hanbyul Joo, Kris Ki-
+tani, Haizhou Li, Richard Newcombe, Aude Oliva, Hyun Soo
+Park, James M. Rehg, Yoichi Sato, Jianbo Shi, Mike Zheng
+Shou, Antonio Torralba, Lorenzo Torresani, Mingfei Yan, and
+Jitendra Malik. Ego4D: Around the world in 3,000 hours of
+egocentric video. In CVPR, pages 18995–19012, 2022. 2, 3
+[20] Kristen Grauman, Andrew Westbury, Lorenzo Torresani,
+Kris Kitani, Jitendra Malik, Triantafyllos Afouras, Kumar
+Ashutosh, Vijay Baiyya, Siddhant Bansal, Bikram Boote, Eu-
+gene Byrne, Zach Chavis, Joya Chen, Feng Cheng, Fu-Jen
+Chu, Sean Crane, Avijit Dasgupta, Jing Dong, Maria Escobar,
+Cristhian Forigua, Abrham Gebreselasie, Sanjay Haresh, Jing
+Huang, Md Mohaiminul Islam, Suyog Jain, Rawal Khirodkar,
+Devansh Kukreja, Kevin J Liang, Jia-Wei Liu, Sagnik Ma-
+jumder, Yongsen Mao, Miguel Martin, Effrosyni Mavroudi,
+Tushar Nagarajan, Francesco Ragusa, Santhosh Kumar Ra-
+makrishnan, Luigi Seminara, Arjun Somayazulu, Yale Song,
+Shan Su, Zihui Xue, Edward Zhang, Jinxu Zhang, Angela
+Castillo, Changan Chen, Xinzhu Fu, Ryosuke Furuta, Cristina
+Gonzalez, Prince Gupta, Jiabo Hu, Yifei Huang, Yiming
+Huang, Weslie Khoo, Anush Kumar, Robert Kuo, Sach
+Lakhavani, Miao Liu, Mi Luo, Zhengyi Luo, Brighid Mered-
+ith, Austin Miller, Oluwatumininu Oguntola, Xiaqing Pan,
+Penny Peng, Shraman Pramanick, Merey Ramazanova, Fiona
+Ryan, Wei Shan, Kiran Somasundaram, Chenan Song, Au-
+drey Southerland, Masatoshi Tateno, Huiyu Wang, Yuchen
+Wang, Takuma Yagi, Mingfei Yan, Xitong Yang, Zecheng Yu,
+Shengxin Cindy Zha, Chen Zhao, Ziwei Zhao, Zhifan Zhu,
+Jeff Zhuo, Pablo Arbelaez, Gedas Bertasius, Dima Damen,
+Jakob Engel, Giovanni Maria Farinella, Antonino Furnari,
+Bernard Ghanem, Judy Hoffman, C.V. Jawahar, Richard New-
+combe, Hyun Soo Park, James M. Rehg, Yoichi Sato, Manolis
+Savva, Jianbo Shi, Mike Zheng Shou, and Michael Wray. Ego-
+Exo4D: Understanding skilled human activity from first- and
+third-person perspectives. In CVPR, pages 19383–19400,
+2024. 2, 3
+[21] Caglar Gulcehre, Tom Le Paine, Srivatsan Srinivasan, Ksenia
+Konyushkova, Lotte Weerts, Abhishek Sharma, Aditya Sid-
+dhant, Alex Ahern, Miaosen Wang, Chenjie Gu, Wolfgang
+Macherey, Arnaud Doucet, Orhan Firat, and Nando de Fre-
+itas. Reinforced self-training (ReST) for language modeling.
+arXiv preprint arXiv:2308.08998, 2023. 3
+[22] Hao He, Yinghao Xu, Yuwei Guo, Gordon Wetzstein, Bo
+Dai, Hongsheng Li, and Ceyuan Yang. CameraCtrl: Enabling
+camera control for video diffusion models. In ICLR, pages
+100433–100464, 2025. 2
+[23] Xuan He, Dongfu Jiang, Ge Zhang, Max Ku, Achint Soni,
+Sherman Siu, Haonan Chen, Abhranil Chandra, Ziyan Jiang,
+Aaran Arulraj, Kai Wang, Quy Duc Do, Yuansheng Ni, Bo-
+han Lyu, Yaswanth Narsupalli, Rongqi Fan, Zhiheng Lyu,
+Bill Yuchen Lin, and Wenhu Chen. VideoScore: Building
+automatic metrics to simulate fine-grained human feedback
+for video generation. In EMNLP, pages 2105–2123, 2024. 2
+[24] Jonathan Ho and Tim Salimans. Classifier-free diffusion
+guidance. arXiv preprint arXiv:2207.12598, 2022. 3
+[25] Ryan Hoque, Peide Huang, David Yoon, Mouli Sivapurapu,
+and Jian Zhang. EgoDex: Learning dexterous manipulation
+from large-scale egocentric video. In ICLR, pages 4218–4237,
+2026. 3
+[26] Kyle Hsu, Moo Jin Kim, Rafael Rafailov, Jiajun Wu, and
+Chelsea Finn. Vision-based manipulators need to also see
+from their hands. In ICLR, 2022. 3
+[27] Edward Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu,
+Yuanzhi Li, Shean Wang, Lu Wang, and Weizhu Chen. LoRA:
+Low-rank adaptation of large language models. In ICLR,
+2022. 3, 14
+[28] Ziqi Huang, Yinan He, Jiashuo Yu, Fan Zhang, Chenyang
+Si, Yuming Jiang, Yuanhan Zhang, Tianxing Wu, Qingyang
+Jin, Nattapol Chanpaisit, Yaohui Wang, Xinyuan Chen, Limin
+Wang, Dahua Lin, Yu Qiao, and Ziwei Liu. VBench: Com-
+prehensive benchmark suite for video generative models. In
+CVPR, pages 21807–21818, 2024. 2
+[29] Humaid Tech Inc. EgoViz-120: 120 hours of synchronized
+real-world egocentric data.
+https://huggingface.
+co/datasets/humaidtech/EgoViz- 120, 2026.
+Dataset. 2, 5, 16
+[30] Joel Jang, Seonghyeon Ye, Zongyu Lin, Jiannan Xiang, Johan
+Bjorck, Yu Fang, Fengyuan Hu, Spencer Huang, Kaushil Kun-
+dalia, Yen-Chen Lin, Loic Magne, Ajay Mandlekar, Avnish
+Narayan, You Liang Tan, Guanzhi Wang, Jing Wang, Qi
+Wang, Yinzhen Xu, Xiaohui Zeng, Kaiyuan Zheng, Ruijie
+Zheng, Ming-Yu Liu, Luke Zettlemoyer, Dieter Fox, Jan
+Kautz, Scott Reed, Yuke Zhu, and Linxi Fan. DreamGen: Un-
+locking generalization in robot learning through video world
+models. In CoRL, pages 5170–5194, 2025. 3
+[31] Seonghyun Jin, Youngmin Kim, Sunwoo Park, and Jong Chul
+Ye. CRePE: Curved ray expectation positional encoding for
+10
+
+
+unified-camera-controlled video generation. arXiv preprint
+arXiv:2605.12938, 2026. 2, 3
+[32] Taewoong Kang, Kinam Kim, Dohyeon Kim, Minho Park,
+Junha Hyung, and Jaegul Choo. EgoX: Egocentric video
+generation from a single exocentric video. In CVPR, pages
+11116–11126, 2026. 2
+[33] Simar Kareer, Dhruv Patel, Ryan Punamiya, Pranay Mathur,
+Shuo Cheng, Chen Wang, Judy Hoffman, and Danfei Xu.
+EgoMimic: Scaling imitation learning via egocentric video.
+In ICRA, pages 13226–13233, 2025. 3
+[34] Alexander Khazatsky, Karl Pertsch, Suraj Nair, Ashwin Bal-
+akrishna, Sudeep Dasari, Siddharth Karamcheti, Soroush
+Nasiriany, Mohan Kumar Srirama, Lawrence Yunliang Chen,
+Kirsty Ellis, Peter David Fagan, Joey Hejna, Masha Itk-
+ina, Marion Lepert, Yecheng Jason Ma, Patrick Tree Miller,
+Jimmy Wu, Suneel Belkhale, Shivin Dass, Huy Ha, Arhan
+Jain, Abraham Lee, Youngwoon Lee, Marius Memmel, Sung-
+jae Park, Ilija Radosavovic, Kaiyuan Wang, Albert Zhan,
+Kevin Black, Cheng Chi, Kyle Beltran Hatch, Shan Lin,
+Jingpei Lu, Jean Mercat, Abdul Rehman, Pannag R Sanketi,
+Archit Sharma, Cody Simpson, Quan Vuong, Homer Rich
+Walke, Blake Wulfe, Ted Xiao, Jonathan Heewon Yang,
+Arefeh Yavary, Tony Z. Zhao, Christopher Agia, Rohan Bai-
+jal, Mateo Guaman Castro, Daphne Chen, Qiuyu Chen, Trin-
+ity Chung, Jaimyn Drake, Ethan Paul Foster, Jensen Gao,
+David Antonio Herrera, Minho Heo, Kyle Hsu, Jiaheng Hu,
+Donovon Jackson, Charlotte Le, Yunshuang Li, Roy Lin, Ze-
+han Ma, Abhiram Maddukuri, Suvir Mirchandani, Daniel
+Morton, Tony Nguyen, Abigail O’Neill, Rosario Scalise, De-
+rick Seale, Victor Son, Stephen Tian, Emi Tran, Andrew E.
+Wang, Yilin Wu, Annie Xie, Jingyun Yang, Patrick Yin,
+Yunchu Zhang, Osbert Bastani, Glen Berseth, Jeannette Bohg,
+Ken Goldberg, Abhinav Gupta, Abhishek Gupta, Dinesh
+Jayaraman, Joseph J Lim, Jitendra Malik, Roberto Mart´ın-
+Mart´ın, Subramanian Ramamoorthy, Dorsa Sadigh, Shuran
+Song, Jiajun Wu, Michael C. Yip, Yuke Zhu, Thomas Kollar,
+Sergey Levine, and Chelsea Finn. DROID: A large-scale
+in-the-wild robot manipulation dataset. In Robotics: Science
+and Systems (RSS), 2024. 1, 3
+[35] Marion Lepert, Jiaying Fang, and Jeannette Bohg. Masquer-
+ade: Learning from in-the-wild human videos using data-
+editing. arXiv preprint arXiv:2508.09976, 2025. 3
+[36] Marion Lepert, Jiaying Fang, and Jeannette Bohg. Phan-
+tom: Training robots without robots using only human videos.
+arXiv preprint arXiv:2503.00779, 2025. 3
+[37] Vincent Leroy, Yohann Cabon, and Jerome Revaud. Ground-
+ing image matching in 3D with MASt3R. In ECCV, pages
+71–91, 2024. 2, 4, 19
+[38] Dacheng Li, Yunhao Fang, Yukang Chen, Shuo Yang, Shiyi
+Cao, Justin Wong, Michael Luo, Xiaolong Wang, Hongxu
+Yin, Joseph E. Gonzalez, Ion Stoica, Song Han, and Yao
+Lu. WorldModelBench: Judging video generation models as
+world models. arXiv preprint arXiv:2502.20694, 2025. 2
+[39] Dayou Li, Hao Wang, Qianqian Yang, Zihao Zhu, Haoquan
+Fang, Ziyao Zeng, Yan Han, Zihan Wang, Yan Wang, Baoru
+Huang, Dilin Wang, Kenji Shimada, Yiyue Luo, Manling
+Li, Teresa Lv, Mustafa Mukadam, Rakesh Ranjan, Ruo-
+han Zhang, Qi He, Changliu Liu, Xu Chen, Marco Pavone,
+Bangya Liu, Jiachen Li, Masayoshi Tomizuka, and Zhiwen
+Fan. TouchScale: 500 hours of human vision and touch
+for visual-tactile learning. arXiv preprint arXiv:2610.10288,
+2026. 3, 8
+[40] Lightwheel. EgoSuite-Open100K: A fully annotated open
+egocentric human dataset.
+https://huggingface.
+co / collections / LightwheelAI / egosuite -
+open100k, 2026. Dataset. 2, 5, 16
+[41] Yaron Lipman, Ricky T. Q. Chen, Heli Ben-Hamu, Maximil-
+ian Nickel, and Matthew Le. Flow matching for generative
+modeling. In ICLR, 2023. 3
+[42] Jia-Wei Liu, Weijia Mao, Zhongcong Xu, Jussi Keppo, and
+Mike Z. Shou. Exocentric-to-egocentric video generation. In
+NeurIPS, pages 136149–136172, 2024. 2
+[43] Lulin Liu, Nuo Chen, Yan Wang, Bangya Liu, Wenyan Cong,
+Hezhen Hu, Boris Ivanovic, Hao Wang, Ziyao Zeng, Xinyu
+Gong, Yang Zhou, Zixiang Xiong, Dilin Wang, Zhangyang
+Wang, Weisong Shi, Ruohan Zhang, Marco Pavone, and Zhi-
+wen Fan. OpenLongTail: Generative scaling of long-tail
+driving data. arXiv preprint arXiv:2607.09655, 2026. 2
+[44] Xingchao Liu, Chengyue Gong, and Qiang Liu. Flow straight
+and fast: Learning to generate and transfer data with rectified
+flow. In ICLR, 2023. 3
+[45] Chuqiao Lyu, Wenbo Ding, Tianxing Chen, and Qi
+Xiong.
+HumanTouch:
+A
+multimodal
+system
+for
+scalable
+human-hand
+tactile
+acquisition.
+https :
+/ / huggingface . co / datasets / chuqiaoLyu /
+Xspark-HumanTouch, 2026. Dataset. 2, 5, 16, 22
+[46] Mohammad Mahdi, Yuqian Fu, Nedko Savov, Jiancheng Pan,
+Danda Pani Paudel, and Luc Van Gool. Exo2EgoSyn: Un-
+locking foundation video generation models for exocentric-to-
+egocentric video synthesis. arXiv preprint arXiv:2511.20186,
+2025. 2
+[47] Matthias Minderer, Alexey Gritsenko, and Neil Houlsby. Scal-
+ing open-vocabulary object detection. In NeurIPS, pages
+72983–73007, 2023. 4, 18
+[48] Suraj Nair, Aravind Rajeswaran, Vikash Kumar, Chelsea Finn,
+and Abhinav Gupta. R3M: A universal visual representation
+for robot manipulation. In CoRL, pages 892–909, 2023. 3
+[49] Maxime Oquab, Timoth´ee Darcet, Th´eo Moutakanni, Huy V.
+Vo, Marc Szafraniec, Vasil Khalidov, Pierre Fernandez,
+Daniel Haziza, Francisco Massa, Alaaeldin El-Nouby, Mido
+Assran, Nicolas Ballas, Wojciech Galuba, Russell Howes,
+Po-Yao Huang, Shang-Wen Li, Ishan Misra, Michael Rab-
+bat, Vasu Sharma, Gabriel Synnaeve, Hu Xu, Herv´e Jegou,
+Julien Mairal, Patrick Labatut, Armand Joulin, and Piotr Bo-
+janowski. DINOv2: Learning robust visual features without
+supervision. Transactions on Machine Learning Research
+(TMLR), 2024. 2
+[50] Junho Park, Andrew Ye, and Taein Kwon. EgoWorld: Trans-
+lating exocentric view to egocentric view using rich exocentric
+observations. In ICLR, pages 18318–18331, 2026. 2
+[51] Rolandos Alexandros Potamias, Jinglei Zhang, Jiankang
+Deng, and Stefanos Zafeiriou. WiLoR: End-to-end 3D hand
+localization and reconstruction in-the-wild. In CVPR, pages
+12242–12254, 2025. 4, 17, 18
+[52] Zezhong Qian, Xiaowei Chi, Yuming Li, Shizun Wang,
+Zhiyuan Qin, Xiaozhu Ju, Sirui Han, and Shanghang Zhang.
+11
+
+
+WristWorld: Generating wrist-views via 4D world models
+for robotic manipulation. arXiv preprint arXiv:2510.07313,
+2025. 2
+[53] Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya
+Ramesh, Gabriel Goh, Sandhini Agarwal, Girish Sastry,
+Amanda Askell, Pamela Mishkin, Jack Clark, Gretchen
+Krueger, and Ilya Sutskever. Learning transferable visual
+models from natural language supervision. In ICML, pages
+8748–8763, 2021. 2, 19
+[54] Xuanchi Ren, Tianchang Shen, Jiahui Huang, Huan Ling,
+Yifan Lu, Merlin Nimier-David, Thomas M¨uller, Alexander
+Keller, Sanja Fidler, and Jun Gao. GEN3C: 3D-Informed
+world-consistent video generation with precise camera con-
+trol. In CVPR, pages 6121–6132, 2025. 2
+[55] Ilia Shumailov, Zakhar Shumaylov, Yiren Zhao, Nicolas Pa-
+pernot, Ross Anderson, and Yarin Gal. AI models collapse
+when trained on recursively generated data. Nature, 631:
+755–759, 2024. 3
+[56] Oriane Sim´eoni, Huy V. Vo, Maximilian Seitzer, Federico
+Baldassarre, Maxime Oquab, Cijo Jose, Vasil Khalidov, Marc
+Szafraniec, Seungeun Yi, Micha¨el Ramamonjisoa, Francisco
+Massa, Daniel Haziza, Luca Wehrstedt, Jianyuan Wang, Tim-
+oth´ee Darcet, Th´eo Moutakanni, Leonel Sentana, Claire
+Roberts, Andrea Vedaldi, Jamie Tolan, John Brandt, Camille
+Couprie, Julien Mairal, Herv´e J´egou, Patrick Labatut, and Pi-
+otr Bojanowski. DINOv3. arXiv preprint arXiv:2508.10104,
+2025. 2, 4, 18, 22
+[57] Avi Singh, John D. Co-Reyes, Rishabh Agarwal, Ankesh
+Anand, Piyush Patil, Xavier Garcia, Peter J. Liu, James
+Harrison, Jaehoon Lee, Kelvin Xu, Aaron T Parisi, Ab-
+hishek Kumar, Alexander A Alemi, Alex Rizkowsky, Azade
+Nova, Ben Adlam, Bernd Bohnet, Gamaleldin Fathy Elsayed,
+Hanie Sedghi, Igor Mordatch, Isabelle Simpson, Izzeddin
+Gur, Jasper Snoek, Jeffrey Pennington, Jiri Hron, Kathleen
+Kenealy, Kevin Swersky, Kshiteej Mahajan, Laura A Culp,
+Lechao Xiao, Maxwell Bileschi, Noah Constant, Roman No-
+vak, Rosanne Liu, Tris Warkentin, Yamini Bansal, Ethan
+Dyer, Behnam Neyshabur, Jascha Sohl-Dickstein, and Noah
+Fiedel. Beyond human data: Scaling self-training for problem-
+solving with language models. Transactions on Machine
+Learning Research (TMLR), 2024. 3
+[58] Vincent Sitzmann, Semon Rezchikov, Bill Freeman, Josh
+Tenenbaum, and Fredo Durand. Light field networks: Neural
+scene representations with single-evaluation rendering. In
+NeurIPS, pages 19313–19325, 2021. 2
+[59] Quanjian Song, Yiren Song, Kelly Peng, Yuan Gao, and
+Mike Zheng Shou. WorldWander: Bridging egocentric and
+exocentric worlds in video generation. In ECCV, 2026. 2, 5,
+6, 16, 17
+[60] Team Wan, Ang Wang, Baole Ai, Bin Wen, Chaojie Mao,
+Chen-Wei Xie, Di Chen, Feiwu Yu, Haiming Zhao, Jianx-
+iao Yang, Jianyuan Zeng, Jiayu Wang, Jingfeng Zhang, Jin-
+gren Zhou, Jinkai Wang, Jixuan Chen, Kai Zhu, Kang Zhao,
+Keyu Yan, Lianghua Huang, Mengyang Feng, Ningyi Zhang,
+Pandeng Li, Pingyu Wu, Ruihang Chu, Ruili Feng, Shiwei
+Zhang, Siyang Sun, Tao Fang, Tianxing Wang, Tianyi Gui,
+Tingyu Weng, Tong Shen, Wei Lin, Wei Wang, Wei Wang,
+Wenmeng Zhou, Wente Wang, Wenting Shen, Wenyuan Yu,
+Xianzhong Shi, Xiaoming Huang, Xin Xu, Yan Kou, Yangyu
+Lv, Yifei Li, Yijing Liu, Yiming Wang, Yingya Zhang, Yi-
+tong Huang, Yong Li, You Wu, Yu Liu, Yulin Pan, Yun
+Zheng, Yuntao Hong, Yupeng Shi, Yutong Feng, Zeyinzi
+Jiang, Zhen Han, Zhi-Fan Wu, and Ziyu Liu. Wan: Open and
+advanced large-scale video generative models. arXiv preprint
+arXiv:2503.20314, 2025. 3, 6, 14, 17
+[61] Javier Tirado-Gar´ın and Javier Civera.
+AnyCalib: On-
+manifold learning for model-agnostic single-view camera
+calibration. In ICCV, pages 8044–8055, 2025. 3, 18
+[62] Thomas Unterthiner, Sjoerd van Steenkiste, Karol Kurach,
+Raphael Marinier, Marcin Michalski, and Sylvain Gelly. To-
+wards accurate generative models of video: A new metric &
+challenges. arXiv preprint arXiv:1812.01717, 2018. 2
+[63] Basile Van Hoorick, Rundi Wu, Ege Ozguroglu, Kyle Sargent,
+Ruoshi Liu, Pavel Tokmakov, Achal Dave, Changxi Zheng,
+and Carl Vondrick. Generative camera dolly: Extreme monoc-
+ular dynamic novel view synthesis. In ECCV, pages 313–331,
+2024. 2
+[64] Shuzhe Wang, Vincent Leroy, Yohann Cabon, Boris
+Chidlovskii, and Jerome Revaud. DUSt3R: Geometric 3D
+vision made easy. In CVPR, pages 20697–20709, 2024. 2
+[65] Xi Wang, Robin Courant, Marc Christie, and Vicky Kalo-
+geiton. AKiRa: Augmentation kit on rays for optical video
+generation. In CVPR, pages 2609–2619, 2025. 2, 3
+[66] Zhouxia Wang, Ziyang Yuan, Xintao Wang, Yaowei Li, Tian-
+shui Chen, Menghan Xia, Ping Luo, and Ying Shan. Mo-
+tionCtrl: A unified and flexible motion controller for video
+generation. In SIGGRAPH Conference Papers, pages 1–11,
+2024. 2
+[67] Jilan Xu, Yifei Huang, Baoqi Pei, Junlin Hou, Qingqiu Li,
+Guo Chen, Yuejie Zhang, Rui Feng, and Weidi Xie. EgoExo-
+Gen: Ego-centric video prediction by watching exo-centric
+videos. In ICLR, pages 76961–76978, 2025. 2
+[68] Mengda Xu, Han Zhang, Yifan Hou, Zhenjia Xu, Linxi Fan,
+Manuela Veloso, and Shuran Song. DexUMI: Using human
+hand as the universal manipulation interface for dexterous
+manipulation. arXiv preprint arXiv:2505.21864, 2025. 3
+[69] Fengyu Yang, Chao Feng, Ziyang Chen, Hyoungseob Park,
+Daniel Wang, Yiming Dou, Ziyao Zeng, Xien Chen, Rit Gan-
+gopadhyay, Andrew Owens, and Alex Wong. Binding touch
+to everything: Learning unified multimodal tactile representa-
+tions. In CVPR, pages 26340–26353, 2024. 8
+[70] Sherry Yang, Yilun Du, Seyed Ghasemipour, Jonathan Tomp-
+son, Leslie Kaelbling, Dale Schuurmans, and Pieter Abbeel.
+Learning interactive real-world simulators. In ICLR, pages
+45210–45234, 2024. 3
+[71] Mark Yu, Wenbo Hu, Jinbo Xing, and Ying Shan. Trajec-
+toryCrafter: Redirecting camera trajectory for monocular
+videos via diffusion models. In ICCV, pages 100–111, 2025.
+2
+[72] Eric Zelikman, Yuhuai Wu, Jesse Mu, and Noah Goodman.
+STaR: Bootstrapping reasoning with reasoning. In NeurIPS,
+pages 15476–15488, 2022. 3
+[73] Ziyao Zeng, Daniel Wang, Fengyu Yang, Hyoungseob Park,
+Stefano Soatto, Dong Lao, and Alex Wong. WorDepth: Vari-
+ational language prior for monocular depth estimation. In
+CVPR, pages 9708–9719, 2024. 3
+12
+
+
+[74] Ziyao Zeng, Yangchao Wu, Hyoungseob Park, Daniel Wang,
+Fengyu Yang, Stefano Soatto, Dong Lao, Byung-Woo Hong,
+and Alex Wong. RSA: Resolving scale ambiguities in monoc-
+ular depth estimators through language descriptions.
+In
+NeurIPS, pages 112684–112705, 2024. 3
+[75] Ziyao Zeng, Jingcheng Ni, Ruyi Liu, and Alex Wong. Cof-
+fee:
+Controllable diffusion fine-tuning.
+arXiv preprint
+arXiv:2511.14113, 2025. 4
+[76] Ziyao Zeng, Jingcheng Ni, Daniel Wang, Patrick Rim, Youn-
+joon Chung, Fengyu Yang, Byung-Woo Hong, and Alex
+Wong. Iris: Integrating language into diffusion-based monoc-
+ular depth estimation. In CVPR, pages 34193–34205, 2026.
+3
+[77] Ziyao Zeng, Xiatao Sun, Hao Wang, Yueyang Pan, Zhengxi-
+ang Yu, Fengyu Yang, Tianyu Liu, Zhiwen Fan, and Daniel
+Rakita.
+Dexterous tactile world model.
+arXiv preprint
+arXiv:2609.34286, 2026. 3, 8
+[78] Cheng Zhang, Boying Li, Meng Wei, Yan-Pei Cao, Camilo
+Gambardella, Dinh Phung, and Jianfei Cai. Unified camera
+positional encoding for controlled video generation. In CVPR,
+pages 38027–38037, 2026. 2, 3
+[79] Richard Zhang, Phillip Isola, Alexei A. Efros, Eli Shechtman,
+and Oliver Wang. The unreasonable effectiveness of deep
+features as a perceptual metric. In CVPR, 2018. 2, 4, 5
+[80] Tianyi Zhang, Varsha Kishore, Felix Wu, Kilian Q. Wein-
+berger, and Yoav Artzi. BERTScore: Evaluating text genera-
+tion with BERT. In ICLR, 2020. 4, 19
+[81] Tony Z. Zhao, Vikash Kumar, Sergey Levine, and Chelsea
+Finn. Learning fine-grained bimanual manipulation with low-
+cost hardware. In Robotics: Science and Systems (RSS), 2023.
+1, 3
+[82] Jianyi Zhou, Ziteng Gao, Feiyang Hong, Zirui Liu, Guannan
+Zhang, Weisheng Dai, Ruichen Zhen, Chuqiao Lyu, Haotian
+Wu, Yinian Mao, Xushi Wang, Yuxiang Jiang, Wenbo Ding,
+and Shuo Yang. TouchAnything: A dataset and framework
+for bimanual tactile estimation from egocentric video. arXiv
+preprint arXiv:2605.13083, 2026. 2, 5, 16, 22
+13
+
+
+Ego2Wrist: Bootstrapping Wrist-View Synthesis from Egocentric Video
+Appendix
+This appendix gives the details that the main paper refers
+to. Its sections are numbered with letters, and its figures and
+tables carry the prefix S.
+A. Implementation details
+A.1. Training schedule
+Ego2Wrist fine-tunes LoRA weights [27] of rank 64 (alpha
+equal to the rank, no dropout) on all 368 linear layers of
+the Wan2.2-Fun-5B-InP transformer [60], 188.3M trainable
+parameters; the VAE and the text encoder stay frozen. The
+noise level follows the flow-matching schedule of the base
+model with shift 12. We use AdamW with β = (0.9, 0.95),
+weight decay 0.01, gradient clipping at 1, a linear warm-up,
+and one clip of 49 frames per GPU, with gradient accumula-
+tion to reach the batch sizes below. The head video and the
+text are each dropped with probability 0.1 (Sec. 3.2).
+The final model was trained in consecutive stages
+(Tab. S1), each initialized from the previous one. The sched-
+ule grew with the project rather than being planned in ad-
+vance: stages 1 to 3 used the data available at the time, Ego-
+Touch, EgoViz, HumanTouch and the first part of EgoPro
+(395 hours of training data), and the full 940 hours became
+available during the long run, which switched to them after
+step 10,500. The long run trained at 288×384 per view un-
+til step 44,500 and at 384×512 afterwards, a switch point
+decided on the monitoring set (Sec. B.2); all other stages
+use 384×512. An exponential moving average of the LoRA
+weights (decay 0.9995) is kept from the long run on. The
+final stage starts from the long run’s raw weights rather than
+their average, because the raw weights were slightly better
+on the standard test set (LPIPS 0.379 against 0.382); this
+is one of the three decisions that used test clips (Sec. 4.1).
+Its own average starts from the weights it loads. It switches
+to a cosine decay at step 8,050, when a plateau rule on the
+monitoring set, fixed before the stage started, fired; this is
+the earliest step the rule allowed. In total the model saw
+2,017,200 training windows, which the main paper rounds to
+2M. Training used about 2,000 GPU hours on NVIDIA RTX
+6000 Ada GPUs, measured from logged step times on shared
+machines, which include slow-downs from other jobs.
+Data mixture.
+Each training sample draws a dataset with
+probabilities 0.4 (EgoPro), 0.24 (EgoViz), 0.18 (Human-
+Touch) and 0.18 (EgoTouch), and then a window of 49 con-
+secutive frames uniformly among all valid start frames of that
+dataset, so that longer episodes contribute more windows.
+Relative to their size, the smaller datasets are therefore sam-
+pled more often. Start frames at which a wrist camera is
+Stage
+Steps Batch
+LR
+Windows
+Data Resolution
+1
+12,000
+4
+10−4
+48,000
+395 h 384×512
+2
+48,000
+6
+10−4
+288,000
+395 h 384×512
+3
+4,000
+24 5×10−5
+96,000
+395 h 384×512
+4
+53,500
+24 5×10−5 1,284,000 →940 h →384×512
+5
+12,550
+24 5×10−5
+301,200
+940 h 384×512
+Table S1. Training stages of Ego2Wrist. Batch is the number of
+clips per optimizer step. Stage 2 continues stage 1 with its optimizer
+state and ends with a cosine decay from step 52,000 of the joint
+count; stages 3 to 5 start a new optimizer, warm up for 200, 200
+and 500 steps, and end with cosine decays over 2,000, 4,500 and
+4,500 steps. Stage 4 (the long run) switches from 395 to 940 hours
+of data after step 10,500 and from 288×384 to 384×512 after step
+44,500; stage 5 is the final stage.
+frozen are excluded.
+Text.
+The task descriptions of the paired datasets come
+from their metadata: the task name or the task descrip-
+tion that each dataset provides, followed by a fixed sen-
+tence that names the camera rig (for example, “Seen from
+a head-mounted camera and two wide-angle cameras on
+wrist straps”). For in-the-wild windows, the caption comes
+from a vision-language model (Sec. B.3), followed by the
+rig sentence of EgoPro.
+A.2. Sampling
+We integrate the flow ODE with 30 Euler steps on the shifted
+noise schedule. The initial noise of clip i is drawn with seed
+1,000 + i, so every compared model and condition starts
+from the same noise. Head guidance with w=3 evaluates the
+network twice per step: once with the head video and once
+with the grey head latent, both with the same text. With-
+out guidance (w=1), generating both wrists of a 49-frame
+clip at 384×512 takes about 39 GPU-seconds. Fewer steps
+cost little: relative to 30 steps, LPIPS changes by +0.0013,
++0.0040 and +0.0072 with 20, 15 and 10 steps on 200 clips.
+The analysis experiments that generate many samples (the
+selection pool and the requested-camera evaluation) use 15
+steps.
+A.3. Ablations
+Table S2 lists the ablations of Sec. 4.6 with their confidence
+intervals.
+A.4. Camera-conditioned model
+Condition.
+Each panel view is divided into tokens of
+32×32 pixels, the footprint of one latent token. For ev-
+14
+
+
+Variant
+∆LPIPS (×10−3)
+Clips
+Guidance w=3 vs. 1 (val.)
+−9.7 [−13.4, −6.2]
+120
+Guidance w=5 vs. 1 (val.)
+−1.0 [−5.3, +3.1]
+120
+Guidance w=3 vs. 1 (test)
+−8.5 [−11.5, −5.8]
+375
+Reprojection, reference pose
+−4.3 [−8.6, −0.04]
+160
+Reprojection, 20◦error
+−4.0 [−8.1, +0.01]
+160
+Reprojection, 40◦error
+−1.5 [−5.4, +2.5]
+160
+Zoomed hand crops
++3.9 [+0.01, +7.8]
+200
+Table S2. Ablations. Paired LPIPS difference of each variant
+against its control; negative is better. The reprojection and zoom
+variants are short runs compared with a control trained on the same
+schedule; the reference pose is estimated from the head and the real
+wrist frames together, and the errors are added to it.
+Parameter
+Wrist views Head view
+Keep the real camera 35%
+50%
+Roll
+50%, ±30◦
+30%, ±10◦
+Lens
+same, pinhole or equidistant (uniform)
+Horizontal FoV
+60%–100% of the source, pinhole ≤110◦
+Focal aspect ratio
+±3%
+Principal point
+±10 px (x), ±8 px (y)
+Letterbox
+–
+30%, bars 24–56 px
+Table S3. Virtual-camera augmentation. Probabilities and ranges
+per view of a training sample (canvas 512×384). Roll is applied
+with the given probability and drawn uniformly in the given range.
+ery token we compute the viewing ray of the camera at 2×2
+sub-points, each given by its unit direction in the frame of
+the rig’s reference camera and a flag that is zero outside the
+valid image area. A one-hot code of the mount (5 classes: the
+head and 4 wrist mounts) completes a 21-dimensional vector.
+An MLP (width 512) maps it to an embedding of size 512,
+and one zero-initialized linear layer per transformer block
+adds it to that block’s input. With the camera branch, the
+model has 236.1M trainable parameters instead of 188.3M.
+The condition is dropped for 10% of the samples; the frames
+are still re-rendered in that case.
+Virtual cameras.
+Table S3 lists the distribution of the vir-
+tual cameras. A virtual camera is never wider than the source
+camera, since the missing periphery cannot be rendered. Im-
+ages and ray maps are rendered from the same camera model
+(Sec. C).
+Training and evaluation.
+The camera-conditioned model
+and Ego2Wrist start from the same long-run checkpoint (step
+53,500) and follow the same final-stage schedule: 12,550
+steps at batch 24, cosine decay from step 8,050, and the same
+weight averaging. They differ only in the camera condition,
+the virtual cameras and the removal of the rig sentence from
+the text, which is replaced by a short statement of whether
+Camera
+w/o cond. with cond. oracle ∆cond. ∆oracle
+Narrow FoV
+0.658
+0.531
+0.501
+−0.127
+−0.030
+Rotated
+0.572
+0.402
+0.341
+−0.169
+−0.061
+Fisheye
+0.531
+0.451
+0.423
+−0.079
+−0.029
+Native (cost)
+0.374
+0.386
+0.374
++0.012
+−0.012
+Table S4. Camera control. LPIPS against the real wrist video
+re-rendered into the requested camera, without and with the camera
+condition, on 200 clips; both models are sampled without guidance
+and with 15 steps. Oracle: the output without the condition, gener-
+ated in the native camera and re-rendered into the requested camera
+by the renderer of the reference. ∆cond.: with minus without
+the condition; ∆oracle: oracle minus with the condition; negative
+is better. The last row compares the camera-conditioned model
+with Ego2Wrist on each dataset’s own camera, where the oracle
+re-renders nothing, on the standard test set (375 clips, sampled as
+in Tab. 1 with w=1).
+the hands are bare or gloved. For the requested-camera
+evaluation (Tab. S4), the narrow camera is a pinhole with
+a 70◦horizontal field of view, the rotated camera is the na-
+tive camera rolled by 25◦, and the fisheye is an equidistant
+lens with the native field of view. The reference is the real
+wrist video re-rendered into the requested camera, and both
+models are sampled with 15 steps without guidance. For
+the re-rendering oracle, Ego2Wrist’s output in the dataset’s
+own wrist camera (the model without the condition, 15 steps,
+w=1, one sample per clip with the seeds of the “w/o cond.”
+column) is re-rendered into the requested camera with the
+function, lens model and parameters that produce the refer-
+ence, using bilinear resampling; regions outside the native
+view are black in both. One sample per clip serves all three
+requested cameras, since the model without the condition
+does not see the request. The samples were generated again
+for this baseline because the original evaluation kept no
+videos; scored without re-rendering, they reproduce the “w/o
+cond.” column to within 0.001 LPIPS on average. The na-
+tive camera covers the whole requested frame for the narrow
+camera, 67–85% of it for the rotated camera and 90–100%
+for the fisheye, so on the rotated camera part of the advantage
+of the oracle comes from matching the black corners of the
+reference exactly.
+Results.
+Table S4 compares the camera-conditioned model
+with the same model trained without the condition from the
+same starting point and with the same schedule, and Fig. S1
+shows examples. The paired LPIPS difference is −0.127
+for a narrower field of view, −0.169 for a rotated camera
+and −0.079 for a fisheye lens, and the condition improves
+11 of the 12 combinations of dataset and requested camera.
+The exception is a fisheye request on HumanTouch, whose
+native lens is already close to the requested one. The oracle is
+15
+
+
+reference
+generated
+EgoTouch (circular fisheye), left wrist
+input
+native
+70° pinhole
+rotated 25°
+fisheye
+EgoPro (rectangular lens), left wrist
+input
+native
+70° pinhole
+rotated 25°
+fisheye
+Figure S1. The generated wrist view follows the requested camera. Top: the real wrist video re-rendered into the requested camera (the
+reference of Tab. S4); bottom: the camera-conditioned model with that camera requested, from the same noise in every column (left wrist,
+frame 24). Both clips are close to their dataset’s median result and were chosen without looking at the samples.
+better than the condition for every requested camera (−0.030
+[−0.036, −0.024], −0.061 [−0.068, −0.055] and −0.029
+[−0.034, −0.025]) and in all 12 combinations of dataset
+and requested camera; the condition closes 81%, 74% and
+73% of the gap between the model without the condition
+and the oracle. The oracle shares the resampling of the
+reference and its black regions outside the native view, which
+favors it on the rotated camera, but the narrow camera lies
+entirely inside the native view and the oracle is still better
+there. Our references cannot test requests that re-rendering
+cannot serve, such as a camera wider than the native one or
+mounted elsewhere, since no recording exists for them. On
+each dataset’s native camera, the camera-conditioned model
+is worse than Ego2Wrist by +0.012 [+0.009, +0.016], with
+the largest cost on EgoTouch (+0.023). We think the cause
+is that most wrist samples are re-rendered during training, so
+less training is spent on the native cameras, and the circular
+fisheye of EgoTouch is the most different from the virtual
+cameras.
+A.5. WorldWander baseline
+WorldWander [59] is fine-tuned following its public recipe,
+starting from its released LoRA weights, on the same train-
+ing split and dataset weights as Ego2Wrist. Its input is the
+head video and its target is one wrist video, with the side
+drawn at random per sample; the prompt is WorldWander’s
+instruction for the target view followed by our task descrip-
+tion. Following its recipe, we train 8,001 steps at batch 16
+with learning rate 10−4 (201.5M LoRA parameters). At
+test time we sample it with its own sampler and settings
+(50 steps, guidance scale 5), once per wrist, from the same
+head window as Ego2Wrist. The zero-shot model (the re-
+leased weights without fine-tuning) was evaluated on a fixed
+subset of 96 test clips, every 4th clip of its sampling list.
+Fine-tuning used about 190 logged GPU hours on shared
+machines.
+Dataset
+Hours
+Wrist camera
+Test
+EgoPro [40]
+771
+pinhole, 78–86◦
+100
+EgoTouch [82]
+15
+circular fisheye, 154–167◦
+120
+EgoViz [29]
+41
+wide angle, 107◦
+75
+HumanTouch [10, 45]
+114
+wide angle, 111–116◦
+80
+Table S5. Training data. Hours of paired head and wrist video in
+the training split, the horizontal field of view of the wrist cameras
+from our calibration, and the number of test clips.
+B. Data
+B.1. Datasets and splits
+Table S5 lists the four training datasets with their wrist
+cameras, and Tab. S6 the episodes and hours of each split.
+EgoTouch [82] comes with an official split, which we use.
+For the other datasets we assign whole recording units to
+splits by hashing their identifiers, so that no unit appears
+in two splits: sessions for HumanTouch [10, 45], recording
+sequences for EgoViz [29], and environments, then episodes,
+for EgoPro [40]. The unseen test split of EgoPro contains
+environments that never appear in training, and that of Hu-
+manTouch contains a task that never appears in training. Ego-
+Pro episodes released after our split was fixed were added to
+training if the original rule assigned them to training, and oth-
+erwise kept in a separate held-out split that is never trained
+on. All videos are stored at 30 frames per second; each view
+is resized to 384×512, with black bars where the aspect ratio
+differs.
+B.2. Evaluation sets
+Every evaluation set takes one window per episode, the valid
+window closest to the middle of the episode, and at most a
+fixed number of episodes per dataset, spread evenly over the
+sorted episode list. All models are evaluated on the same
+windows with the same initial noise.
+• The standard test set (375 clips) is drawn from both test
+splits: 100 EgoPro clips (71 from unseen environments),
+120 EgoTouch (40 unseen), 75 EgoViz and 80 Human-
+16
+
+
+Train
+Validation
+Test, seen
+Test, unseen
+Held out
+Dataset
+Ep.
+Hours
+Ep.
+Hours
+Ep.
+Hours
+Ep.
+Hours
+Ep.
+Hours
+EgoPro
+22,342
+770.7
+90
+3.7
+118
+4.4
+292
+15.2
+1,706
+60.6
+EgoTouch
+1,201
+15.0
+135
+1.5
+135
+1.8
+65
+0.6
+–
+–
+EgoViz
+2,734
+40.6
+43
+0.6
+75
+1.1
+–
+–
+–
+–
+HumanTouch
+15,981
+113.6
+356
+2.5
+527
+3.8
+711
+12.3
+–
+–
+Total
+42,258
+939.8
+624
+8.3
+855
+11.1
+1,068
+28.1
+1,706
+60.6
+Table S6. Splits. Episodes and hours of paired head and wrist video. The unseen test split holds new environments (EgoPro) or a new task
+(HumanTouch); EgoTouch uses its official split. The held-out EgoPro split is used only for the extended evaluation set and the analyses of
+HCC.
+LPIPS ↓
+All clips
+Method
+EgoPro (86)
+EgoTouch (80)
+EgoViz (15)
+HumanTouch (76)
+All (257)
+Layout PSNR ↑
+Ours better
+Untuned Wan2.2 [60]
+0.839
+0.998
+0.842
+0.937
+0.918
+8.66
+100%
+Head-view crop
+0.744
+0.812
+0.779
+0.752
+0.769
+8.37
+100%
+Another clip’s wrist video
+0.648
+0.463
+0.605
+0.658
+0.591
+11.36
+99%
+WorldWander [59], fine-tuned
+0.542
+0.415
+0.562
+0.544
+0.504
+13.07
+99%
+Ego2Wrist, w=1
+0.422
+0.264
+0.478
+0.366
+0.359
+17.56
+Ego2Wrist, w=3
+0.417
+0.252
+0.475
+0.356
+0.351
+17.50
+Table S7. Main comparison on the clips that were never monitored. Table 1 restricted to the 257 clips of the standard test set that are
+not in the monitoring set; clip counts in parentheses. Against WorldWander the paired difference is −0.153 [−0.162, −0.145] (−30%),
+compared with −0.145 [−0.152, −0.137] on all 375 clips and −0.126 [−0.140, −0.112] on the 118 monitored clips, so the gap does not
+come from the monitored clips. Only 15 EgoViz clips remain, because the monitoring set contains most of the EgoViz test episodes.
+Touch (45 from the unseen task). The main results are on
+this set.
+• The validation set (120 clips, 30 per dataset) is used to
+choose the guidance weight and, in the selection exper-
+iment, the seed pair that continues to the later rounds
+(Sec. 4.5).
+• The extended EgoPro set (600 clips: 87 from unseen en-
+vironments and 513 from the held-out split) is the second
+test set of the selection experiment (Sec. 4.5).
+• The monitoring set (200 clips: 60 EgoPro, 40 EgoTouch,
+60 EgoViz, 40 HumanTouch) was monitored during train-
+ing: the long run’s switch to the full resolution and the
+start of the final learning-rate decay (Sec. A.1) were de-
+cided on it. It is drawn from the test splits, and 118 of
+its clips are also in the standard test set. It also serves for
+the requested-camera evaluation, in which both compared
+models follow the same schedule. Table S7 repeats the
+main comparison on the other 257 clips of the standard
+test set, which were never monitored.
+• The unselected set (82 clips: 22 EgoPro clips and 20
+random clips of each other dataset, all from the standard
+test set) was chosen without looking at any score. It is used
+for the comparison of HCC across methods (Sec. 4.4), for
+Fig. 3, and for the human study (Sec. H).
+Step
+Windows
+Candidates from 2,916 clips
+114,592
+Both hands detected
+55,437
+Passed the vision-language check, captioned
+48,192
+Synthesized wrists scorable
+48,087
+No circular-fisheye look (selection pool)
+38,657
+Kept by HCC (top 30%)
+11,597
+Table S8. In-the-wild windows from Egocentric-10K. The pool
+holds 17.5 hours from 85 factories; the kept windows hold 5.3
+hours from 81 factories.
+B.3. In-the-wild windows
+The in-the-wild video comes from a downloaded subset of
+Egocentric-10K [7], 2,916 clips recorded by factory workers
+with a head-mounted fisheye camera and no wrist cameras.
+We crop the center of each frame to the aspect ratio of our
+head views and resize it to 384×512. Table S8 shows how
+the selection pool of Sec. 4.5 was formed. Candidate win-
+dows are taken at regular intervals. A hand detector [51]
+keeps windows in which both hands appear in the lower part
+of the frame, one on each side. A vision-language model
+(Gemini 4 Argon) then checks key frames for the wearer’s
+own two hands, bare or in dark gloves, handling an object,
+and writes a one-sentence caption in the same call. We
+17
+
+
+Head
+Left wrist
+Right wrist
+Dataset
+H
+V
+H
+V
+H
+V
+EgoPro
+101
+85
+78
+65
+86
+72
+EgoTouch
+88
+67
+154
+145
+167
+147
+EgoViz
+94
+68
+107
+82
+108
+82
+HumanTouch
+96
+62
+111
+83
+116
+88
+Egocentric-10K
+85
+62
+–
+–
+–
+–
+Table S9. Fields of view (degrees, horizontal and vertical, across
+the valid area of the 512×384 canvas). The EgoTouch wrist cam-
+eras are circular fisheye lenses; the EgoPro head and the Egocentric-
+10K camera use vendor intrinsics, all others the AnyCalib tables.
+synthesize both wrist videos for every remaining window
+with Ego2Wrist (15 steps, without guidance, one sample
+per window) and score them with HCC. Windows whose
+synthesized wrists cannot be scored, or look like a circular
+fisheye image, which the target wrist camera never produces,
+are dropped. HCC then keeps the top 30% of the pool.
+C. Camera calibration
+Radius-to-angle tables.
+Only the EgoPro head camera and
+the Egocentric-10K camera come with vendor intrinsics. For
+every other camera we estimate the lens with AnyCalib [61],
+which predicts a per-pixel ray field from a single image. We
+run it on sampled frames of each device, convert each pre-
+diction to the angle between every pixel’s ray and the optical
+axis, and pool the angles in narrow bins of the distance to
+the principal point. The median angle per bin gives a mono-
+tone table from image radius to ray angle. Projection and
+unprojection interpolate this table, so the same code renders
+images into a virtual camera and computes the ray maps of
+the condition (Sec. 3.3). Pixels that are black in every sam-
+pled frame lie outside the valid image area, which is a circle
+for the EgoTouch fisheye lenses and a rectangle otherwise.
+Table S9 lists the resulting fields of view.
+An error in the EgoTouch right-wrist table.
+After the
+experiments were finished, we found an error in the table
+of the EgoTouch right wrist camera. Its first entry after the
+center maps a radius of 1.35 pixels to 5.7◦, and the angle
+then stays flat up to a radius of about 5 pixels. All rays
+within 5.7◦of the optical axis therefore project to within
+1.35 pixels of the principal point. When a real frame of this
+camera is re-rendered into a pinhole or equidistant camera,
+the center of the result is filled with a uniform disk, with
+a radius of about 37 pixels for the 70◦pinhole camera of
+the evaluation. The left-wrist table does not have this jump.
+The error affects two things: the references of the EgoTouch
+right wrist in the narrow and fisheye rows of Tab. S4, and the
+virtual-camera augmentations of the EgoTouch right wrist
+during training of the camera-conditioned model. The native-
+All wrists EgoTouch only (40 clips)
+Requested camera
+Tab. S4
+left
+right
+Narrow
+−0.127
+−0.257
+−0.241
+Rotated
+−0.169
+−0.032
+−0.033
+Fisheye
+−0.079
+−0.191
+−0.154
+Without EgoTouch right wrists
+Narrow
+−0.129 [−0.142, −0.117]
+Rotated
+−0.169 [−0.181, −0.158]
+Fisheye
+−0.083 [−0.094, −0.072]
+Table S10. Impact of the EgoTouch right-wrist calibration error
+on the camera-control gain (∆LPIPS of the camera-conditioned
+model against the model without the condition; negative is better).
+camera evaluation re-renders nothing; there the table enters
+only through the ray map, which the model saw in the same
+form during training.
+We did not retrain, and instead measured how much the
+error can change the reported numbers. Table S10 repeats the
+camera-control comparison with the EgoTouch right wrists
+left out (EgoTouch clips scored on the left wrist only). The
+gains are within a few thousandths of those in Tab. S4. On
+EgoTouch, the unaffected left wrist gains as much as or more
+than the right wrist for the narrow and fisheye requests, so the
+error does not create the gain. The native-camera cost of the
+condition on EgoTouch is also the same for the left (+0.023
+[+0.016, +0.032]) and the right wrist (+0.022 [+0.014,
++0.032]), so the error does not explain why EgoTouch has
+the largest cost.
+D. Hand-centric cross-view consistency (HCC)
+D.1. Implementation
+HCC compares the head frame and the wrist frame of the
+same time at 13 frames of the window, every 4th frame. In
+the head frame, the hand detector of WiLoR [51] (confidence
+at least 0.3) gives the box of the hand on the same side as
+the wrist camera; if it finds none, we take the most confident
+hand in the corresponding half of the image. For gloved
+hands, which this detector often misses, OWLv2 [47] with
+text queries for a hand and a black glove (score at least 0.15)
+provides the box. The region is a square of 2.5 times the
+longer side of the box, centered on it. Both frames are re-
+sized to 384×512 and encoded by DINOv3 ViT-7B/16 [56];
+we use the patch tokens of the last layer after the final nor-
+malization, normalized to unit length, and cosine similarity.
+A frame counts if its region covers at least 4 patches, and
+HCC is defined for a wrist video if at least 3 frames count;
+videos for which it is undefined are left out of every analy-
+sis. Almost every real and generated video of the validation
+studies could be scored, and in the selection pool 0.1% of
+the synthesized wrist videos could not (Tab. S8). The same
+18
+
+
+Score
+Across checkpoints
+Same model
+HCC, both directions
++0.441 [+0.35, +0.52]
++0.197 [+0.11, +0.28]
+wrist →hand region
++0.392 [+0.30, +0.48]
++0.176 [+0.09, +0.27]
+hand region →wrist
++0.443 [+0.35, +0.52]
++0.190 [+0.10, +0.28]
+whole head frame
++0.394 [+0.30, +0.48]
++0.158 [+0.07, +0.25]
+MASt3R inliers [37]
++0.239 [+0.12, +0.35]
++0.095 [0.00, +0.19]
+CLIP similarity [53]
++0.232 [+0.13, +0.34]
++0.096 [+0.01, +0.19]
+MEt3R [2]
+−0.116 [−0.23, +0.01]
++0.064 [−0.02, +0.15]
+MEt3R overlap
++0.145 [+0.03, +0.26]
++0.055 [−0.04, +0.15]
+LPIPS (needs the real wrist)
++0.410 [+0.30, +0.51]
++0.104 [+0.01, +0.20]
+Two people
+0.42
+0.22
+Table S11. Agreement with human choices (Spearman correlation with 95% intervals; 407 answers across checkpoints, 542 between
+samples of one model). Two people: 2p −1 from their agreement rate p.
+Ours
+Auxiliary tests
+Other scores
+Corruption
+HCC
+Wrist →region
+Region →wrist
+Whole frame
+Temporal
+Reflection
+MASt3R
+MEt3R
+CLIP
+Swap with another clip
+0.84
+0.82
+0.82
+0.86
+0.70
+0.57
+0.81
+0.47
+0.71
+Drift, weak
+0.64
+0.63
+0.59
+0.65
+0.49
+0.50
+0.57
+0.50
+0.58
+Drift, strong
+0.75
+0.73
+0.69
+0.77
+0.52
+0.50
+0.64
+0.49
+0.63
+Upside down
+0.61
+0.59
+0.61
+0.59
+0.52
+0.60
+0.68
+0.50
+0.51
+Half turn
+0.64
+0.59
+0.65
+0.59
+0.52
+0.63
+0.63
+0.49
+0.54
+Halves swapped
+0.63
+0.60
+0.63
+0.53
+0.59
+0.65
+0.62
+0.57
+0.61
+Mirror
+0.54
+0.51
+0.56
+0.51
+0.50
+0.65
+0.65
+0.52
+0.50
+Hand warp
+0.60
+0.57
+0.58
+0.59
+0.51
+0.52
+0.53
+0.55
+0.53
+Elastic warp
+0.56
+0.54
+0.56
+0.54
+0.51
+0.50
+0.52
+0.55
+0.51
+Shuffled frames
+0.53
+0.52
+0.52
+0.51
+0.71
+0.51
+0.52
+0.51
+0.49
+Frozen frames
+0.54
+0.54
+0.53
+0.52
+0.74
+0.51
+0.56
+0.57
+0.51
+Flicker
+0.51
+0.51
+0.50
+0.51
+0.50
+0.49
+0.50
+0.50
+0.50
+Time warp
+0.50
+0.50
+0.50
+0.50
+0.51
+0.49
+0.51
+0.49
+0.49
+Jitter
+0.51
+0.50
+0.52
+0.51
+0.51
+0.49
+0.51
+0.48
+0.47
+Breathing
+0.51
+0.51
+0.51
+0.51
+0.51
+0.49
+0.50
+0.50
+0.50
+Table S12. AUROC of each score on corrupted real wrist videos: the probability that the real video scores higher than its corrupted copy
+(180 videos per corruption; chance is one half). The drift is shown at two strengths, the other corruptions at one. Groups: content, geometry,
+deformation, time and framing.
+frames, region and features are used for every variant in
+Tabs. S11 and S12; the whole-frame variant matches the
+central half of the wrist frame against all patches of the head
+frame.
+D.2. Design: nearest neighbors instead of corre-
+spondences
+HCC matches every patch to its nearest neighbor in the
+other view, in both directions, and does not ask for one-
+to-one or mutual correspondences. Three properties of the
+head-to-wrist pair motivate this choice. First, the scales
+differ: the hand and the object it holds cover a few patches
+of the head region but much of a close-up, often fisheye,
+wrist view, so many wrist patches correctly match the same
+head patch. Second, the views overlap only partly: the
+wrist camera sees surfaces that the hand hides from the
+head camera, and the region contains scene that the wrist
+camera does not see; a one-to-one assignment would have to
+match these parts as well. Third, the two directions measure
+different errors, like precision and recall in BERTScore [80]:
+content that the wrist view invents lowers the first term,
+which uses the central half of the wrist frame, and an object
+that the wrist view omits lowers the second, which uses
+the region. A score built on verified correspondences, the
+MASt3R inlier count [37], agrees less with people across
+checkpoints (+0.239 against +0.441 for HCC, Tab. S11)
+and detects swapped and drifting videos less well (Tab. S12).
+It is better on corruptions that keep the content and change
+19
+
+
+its layout or timing, such as mirrored videos (AUROC 0.65
+against 0.54; Tab. S12): nearest-neighbor matching checks
+what the wrist view shows, not where it shows it (Sec. D.6).
+D.3. Which part of HCC agrees with people
+Table S11 extends Fig. 4a. The two directions of the match-
+ing agree with people about equally across checkpoints, and
+HCC uses their mean. Matching against the whole head
+frame is lower, and the region size matters little: squares of
+1.5, 2.5 and 4 times the hand box reach 0.414, 0.441 and
+0.431 across checkpoints. We chose the region on these
+answers, so the agreement of the chosen setting is optimistic;
+the other two settings show how much this choice can matter.
+D.4. Corrupted wrist videos
+Table S12 lists every corruption we tested, each applied to
+180 real wrist videos of EgoPro, EgoViz and HumanTouch
+test clips, and the probability that the real video scores higher
+than its corrupted copy. The swap replaces the wrist video
+by that of another clip of the same dataset, and the drift
+blends it progressively into another clip. The flip turns the
+video upside down, the rotation turns it by half a turn, the
+halves swap exchanges its left and right halves, and the
+mirror flips it horizontally. The hand warp deforms the
+lower part of the frame, where the wearer’s hand usually
+is, and the elastic warp deforms the whole frame. Shuffle,
+freeze, flicker and time warp change the order or the rate
+of the frames, and jitter and breathing change the framing
+slightly. HCC detects changes of content (swap, drift) and
+is weak on changes of geometry that keep the content. Two
+auxiliary tests, a temporal test that compares each wrist
+frame with the head frame of the same time and of other
+times, and a reflection test that counts mirrored matches,
+cover the temporal corruptions and the mirror; they are not
+part of HCC. Jitter, breathing, flicker and time warp stay
+near chance for every score: matching single frames across
+views does not see them.
+D.5. Choosing among samples of one input
+To test whether HCC can choose the best of several sam-
+ples of one input, we generated 8 samples for each of 603
+validation and held-out clips with Ego2Wrist (15 steps, with-
+out guidance). Most of the variation of LPIPS lies between
+clips (97% of the variance) rather than between samples of
+one clip (3%). Choosing the sample with the lowest LPIPS,
+which needs the ground truth, improves LPIPS over a ran-
+dom sample by −0.0092, −0.0163 and −0.0221 for the best
+of 2, 4 and 8 samples. HCC captures 14% of the best-of-8
+gain; the best of the other single features without ground
+truth, matching against the whole head frame, captures 9%,
+measured on the same data on which it was found to be best
+among them. A gradient-boosted ranker trained on several
+features computed alongside HCC, including the auxiliary
+HCC ↑
+LPIPS ↓
+Real wrist video
+0.620
+–
+Head-view crop
+0.775
+0.772
+Ego2Wrist (w=3)
+0.590
+0.387
+Ego2Wrist (w=1)
+0.565
+0.390
+WorldWander, fine-tuned
+0.577
+0.516
+Table S13. A copy of the head view scores high. HCC and LPIPS
+on the 82 clips of the unselected set (Sec. B.2), the clips with HCC
+for every entry. The head-view crop is the baseline of Tab. 1.
+tests and the position of the hand in the wrist frame, captures
+5% on held-out clips. HCC is therefore useful where differ-
+ences between clips dominate, for ranking checkpoints and
+for selecting inputs, and not for choosing among samples of
+one input.
+D.6. Known failure modes
+HCC checks content, not geometry: it rewards a wrist view
+that shows the objects around the hand, but it barely pe-
+nalizes a correct view at the wrong orientation or mirrored
+(Tab. S12). The periphery of the wrist view is checked only
+by the recall direction, so errors near the image border, such
+as the edge of the table or an unrelated object, cost little.
+HCC is sensitive to blur: unguided samples (w=1) score
+below WorldWander on the same clips (higher on only 27
+of 82) although LPIPS prefers them, and head guidance,
+which raises HCC by +0.025 [+0.021, +0.028], reverses
+the order (Sec. 4.4). Gloved hands are often missed by the
+hand detector and need the open-vocabulary fallback. When
+neither detector finds the hand in enough frames, HCC is
+undefined and the sample is left out, which happens for a few
+in-the-wild windows (Sec. D.1). Finally, the region size was
+chosen on the human answers that we also use to validate
+HCC.
+D.7. Copying the head view
+Table S13 scores the head-view crop of Tab. 1, a zoomed
+crop of the head video around the same-side hand, with HCC.
+On the 373 scorable test clips it scores 0.781 [0.775, 0.787],
+above the real wrist video (0.619 [0.616, 0.623]) on 100%
+of the clips. On the 82 clips with HCC for every entry, it
+is above Ego2Wrist (w=3) by +0.185 [+0.170, +0.200],
+higher than every other entry on all clips but one (against
+WorldWander), while LPIPS ranks it last. Both halves of
+the score are high for the crop (precision 0.779 and recall
+0.771, against 0.602 and 0.638 for the real video), so neither
+direction alone is gamed. The crop is cut from the region
+that HCC matches against, so it shows that region’s content
+at a similar scale, and HCC, which checks whether the right
+content appears, accepts it. A real wrist video scores high,
+but a high score does not imply a good video; this is why we
+20
+
+
+0
+0.25
+0.5
+0.75
+1
+LPIPS to own head-view crop
+a copy of the head view
+kept by HCC (900)
+dropped by HCC (900)
+real wrist, test clips (375)
+(a) Measuring copy-likeness (one window kept in round 1, left wrist)
+crop
+Head view (input)
+hand box, crop window
+Head-view crop
+a copy has LPIPS 0
+Generated left wrist
+kept by HCC
+Crop of an unrelated
+window (control)
+own crop: LPIPS 0.758
+unrelated crop: LPIPS 0.782
+(c) All sampled windows
+(b) Round-1 examples (LPIPS of the shown wrist view to its own crop)
+Kept by HCC, near the median
+Dropped by HCC, near the median
+Most copy-like window (kept)Real wrist video (test clip)
+LPIPS 0.757
+LPIPS 0.782
+LPIPS 0.788
+LPIPS 0.776
+LPIPS 0.679
+LPIPS 0.794
+head-view crop
+wrist view
+Figure S2. Measuring whether HCC selection favors copies of the head view. (a) For a window that HCC kept in round 1, the hand on
+the same side is detected in the head view (red box) and the head-view crop of Tab. 1 is cut around it (dashed window, mid-grey outside the
+frame). A copy of the head view would match this crop exactly (LPIPS 0). We measure LPIPS between the generated wrist view and its own
+crop and, as a control, the crop of an unrelated window of the same round and group. (b) Round-1 windows closest to the median of their
+group, the most copy-like of all 1,800 sampled windows, and a real wrist video of a test clip with its crop. Numbers are LPIPS of the shown
+wrist to its crop, averaged over the 13 analyzed frames. (c) LPIPS to the own crop, averaged over both wrists, for all sampled windows of the
+three rounds and for the real wrist videos of the test clips (Tab. S14).
+LPIPS to own crop ↓
+Kept minus dropped
+Round
+Kept
+Dropped
+Own crop
+Unrelated crop
+Own minus unrelated
+1
+0.770
+0.783
+−0.013 [−0.016, −0.009]
+−0.013 [−0.017, −0.009]
++0.0004 [−0.0039, +0.0047]
+2
+0.806
+0.825
+−0.019 [−0.023, −0.015]
+−0.019 [−0.023, −0.016]
++0.0007 [−0.0037, +0.0050]
+3
+0.820
+0.830
+−0.010 [−0.013, −0.007]
+−0.011 [−0.014, −0.007]
++0.0003 [−0.0032, +0.0039]
+All
+0.798
+0.812
+−0.014 [−0.016, −0.012]
+−0.014 [−0.016, −0.012]
++0.0005 [−0.0019, +0.0028]
+Table S14. HCC selection does not favor copies of the head view. LPIPS between the generated wrist views and the crop of the head view
+around the same-side hand (0 for a copy) for 300 kept and 300 dropped windows per round of recursive self-improvement. Kept windows
+are closer to their own crop, but by as much as they are closer to the crop of an unrelated window of the same round and group; the part
+specific to their own head view does not differ. Real wrist videos are at 0.770 from their crop on the test clips. 95% bootstrap intervals.
+use HCC to select the data of one model and not as a reward
+or to compare methods (Sec. 4.4).
+If HCC rewards copying, the windows that it keeps for
+recursive self-improvement might be the ones that copy the
+head view. We test this on 300 kept and 300 dropped win-
+dows drawn at random from each round, with the analysis
+fixed before any video was read. For each window we detect
+the hands in the head view with the rule of HCC, cut the crop
+of Tab. S13 around each hand, and measure LPIPS between
+each generated wrist view and its crop, which is 0 for a copy.
+As a control we measure the same distance to the crop of
+another window of the same round and group (Fig. S2a). In
+every round the kept windows are closer to their own crop
+(Tab. S14), by −0.014 [−0.016, −0.012] over all rounds,
+while their HCC is higher by +0.042. They are closer by
+the same amount to the crop of an unrelated window, so the
+part of the distance that is specific to their own head view
+does not differ (+0.0005 [−0.0019, +0.0028]). HCC thus
+keeps windows that look somewhat more like head-view
+images in general, for example with larger hands in view or
+21
+
+
+from certain factories (with factory held fixed the difference
+halves to −0.007), but not windows that reproduce their
+own head view. The shift is 1.8% of the distance between
+a real wrist video and a copy (0.770 [0.765, 0.774] for real
+wrist videos on the test clips). No sampled window comes
+close to a copy: the closest is at 0.712, and none is closer
+than the 5th percentile of real wrist videos (0.703). Two
+caveats apply: the real-wrist level is measured on the paired
+test sets, whose scenes differ from the in-the-wild windows,
+and LPIPS would miss a copy that exists only in the feature
+space of HCC, although it does detect a pixel copy such as
+the head-view crop.
+E. Contact in generated wrist views
+The main paper states that the generated wrist views carry
+contact information but place contact less accurately in time
+than real wrist video (Sec. 5). This section reports the study
+behind that statement. Its analysis plan, including how each
+possible outcome would be read, was written before the
+confirmatory run.
+Labels.
+Two of the training datasets record touch. Ego-
+Touch [82] provides pressure grids from tactile gloves, and
+HumanTouch [10, 45] provides the force on several regions
+of each hand.
+A frame is labeled as contact when the
+summed pressure reaches 10 on EgoTouch, or when the
+largest regional force reaches 3 N on HumanTouch. It is
+labeled as no contact below 2 and 0.5 N, respectively, and
+frames in between are left out. The thresholds were set once
+from the distribution of training frames.
+Probes.
+For each dataset, we train linear contact probes
+on frozen DINOv3 ViT-7B [56] features, the class token and
+the mean patch token, standardized and reduced to 1,024
+principal components. The probes see real frames of train-
+ing episodes only. The regularization strength is chosen by
+cross-validation grouped by episode, and the two classes are
+weighted equally. There is one probe per input: the crop
+of the head frame around the hand (a square of 2.5 times
+the hand box, resized to 224 pixels), the whole head frame
+(one probe per hand), and the real wrist frame. The probe
+trained on real wrist frames also scores the generated wrist
+frames, so a generated frame is judged as if it were real. As
+a reference for what can be guessed without looking at the
+frame, a task prior predicts the training contact rate of the
+clip’s task.
+Test data.
+We generate wrist videos with Ego2Wrist (w=1,
+as in all analysis experiments) for 198 EgoTouch and 200
+HumanTouch test clips and evaluate every second frame.
+Only frames in which the hand is visible in the head view
+are used (6,706 and 7,755 hand-frames), which favors the
+head-view inputs. AUROC is pooled over frames. Within-
+clip AUROC is averaged over the hand-clips that contain
+both classes (65 on EgoTouch and 156 on HumanTouch). It
+removes task and scene priors and asks whether contact is
+placed at the right time. Intervals come from 2,000 bootstrap
+resamples of clips. To separate the content of the generated
+frames from the quality of the VAE decoder, we also score
+real wrist frames that were encoded and decoded by the VAE
+of the video model.
+Reading.
+The probes work: on both datasets the real wrist
+frame is far above the task prior. The head crop is as accu-
+rate as the real wrist frame on both datasets (Tab. S16, first
+row), so contact can be read from the head view. We there-
+fore do not motivate wrist views by a claim that the head
+camera misses contact; the main paper motivates them by
+the viewpoint that wrist-camera policies use. The generated
+wrist frames carry per-frame contact information: they are
+above the task prior on both datasets. On EgoTouch they
+are less accurate than real wrist frames by +0.138; on Hu-
+manTouch the difference (+0.041 [−0.006, +0.086]) is not
+significant, which is not evidence that the two are equally ac-
+curate. The AUROC of real wrist frames minus that of their
+VAE reconstructions is +0.006 on EgoTouch and −0.001
+on HumanTouch, so the gap on EgoTouch comes from the
+generated content rather than from the decoder. Since the
+head crop is as accurate as the real wrist and the generated
+wrist is below the head crop on both datasets, the model does
+not carry all of the contact information that is visible in its
+input into the wrist view. Paired data with contact or force
+signals could supervise this directly.
+F. Selecting synthetic training data
+Recipe.
+Both arms of Sec. 4.5 start from the weights of
+Ego2Wrist before averaging, with a new optimizer. The
+learning rate warms up over 200 steps to 2×10−5, stays
+constant until step 2,000 and decays to zero at step 4,000;
+we evaluate the averaged weights at the end. The synthetic
+windows are added to the paired data as a fifth source with
+probability 25%, and the four real datasets keep their relative
+weights. The batch grows to 30 clips so that each step sees
+about as many real clips as a step of the final stage (24).
+The selected arm uses the 11,597 windows with the highest
+HCC, and the random arm uses as many windows drawn at
+random; 3,542 windows are in both. Each seed pair trains
+both arms with the same seed, and the evaluation pools the
+two pairs per clip.
+An earlier recipe that did not work.
+We first tried a
+different recipe on the same windows: the synthetic data
+replaced 25% of the real samples instead of being added,
+and the learning rate was raised again to 5×10−5 for 6,000
+22
+
+
+EgoTouch
+HumanTouch
+Input
+AUROC
+Within-clip AUROC
+AUROC
+Within-clip AUROC
+Task prior
+0.725 [0.666, 0.779]
+0.500
+0.569 [0.516, 0.619]
+0.500
+Head frame, crop around the hand
+0.941 [0.921, 0.958]
+0.801 [0.753, 0.852]
+0.756 [0.718, 0.794]
+0.679 [0.645, 0.714]
+Head frame, whole
+0.922 [0.893, 0.945]
+0.728 [0.659, 0.795]
+0.715 [0.672, 0.756]
+0.615 [0.577, 0.652]
+Real wrist
+0.937 [0.910, 0.960]
+0.756 [0.690, 0.819]
+0.721 [0.670, 0.768]
+0.662 [0.624, 0.699]
+Real wrist through the VAE
+0.931 [0.901, 0.956]
+0.725 [0.654, 0.794]
+0.721 [0.670, 0.766]
+0.673 [0.637, 0.707]
+Generated wrist (Ego2Wrist)
+0.799 [0.744, 0.848]
+0.608 [0.536, 0.678]
+0.680 [0.640, 0.720]
+0.626 [0.594, 0.658]
+Table S15. Contact probes on each input. AUROC pooled over frames and within-clip AUROC (contact timing within a clip, with task and
+scene priors removed), with 95% intervals over clips. The task prior is constant within a clip. The wrist probe is trained on real wrist frames
+and applied unchanged to the VAE reconstructions and to the generated frames.
+EgoTouch
+HumanTouch
+Difference
+AUROC
+Within-clip AUROC
+AUROC
+Within-clip AUROC
+Real wrist −head crop
+−0.004 [−0.025, +0.014] −0.045 [−0.119, +0.027] −0.035 [−0.080, +0.006] −0.017 [−0.058, +0.021]
+Generated −task prior
++0.075 [+0.006, +0.143] +0.108 [+0.036, +0.178] +0.111 [+0.061, +0.162] +0.126 [+0.094, +0.158]
+Real wrist −generated
++0.138 [+0.095, +0.187] +0.148 [+0.079, +0.214] +0.041 [−0.006, +0.086] +0.036 [−0.004, +0.076]
+Generated −head crop
+−0.142 [−0.194, −0.099] −0.193 [−0.272, −0.111] −0.076 [−0.120, −0.033] −0.053 [−0.093, −0.013]
+Real wrist −VAE reconstruction +0.006 [+0.002, +0.010] +0.027 [+0.007, +0.048] −0.001 [−0.007, +0.004] −0.005 [−0.017, +0.007]
+Table S16. Paired differences of the probes in Tab. S15, with 95% intervals from resampling clips. The last row comes from the control run
+that scored the VAE reconstructions, in which the probes were fit again; its real-wrist values differ slightly from those of Tab. S15.
+∆LPIPS (×10−3)
+All
+Selected −random
+−2.0 [−3.6, −0.7]
+Selected −start
+−1.1 [−2.4, −0.03]
+Random −start
++0.9 [−0.5, +2.6]
+Selected −random, seed pair 1
+−0.8 [−2.0, +0.4]
+Selected −random, seed pair 2
+−3.3 [−6.4, −0.7]
+Selected −start, seed pair 1
+−0.4 [−1.3, +0.7]
+Selected −start, seed pair 2
+−1.9 [−4.0, −0.2]
+Table S17. First-round data selection on the standard test set
+(375 clips). Paired LPIPS differences with 95% intervals; negative
+is better. “Start” is Ego2Wrist without guidance (averaged weights);
+both arms continue from its weights before averaging. The upper
+rows pool the two seed pairs per clip.
+steps. Selected and random data then gave the same re-
+sult (+0.0012 [−0.0006, +0.0032]), and the selected arm
+ended worse than the starting model (+0.0025 [+0.0008,
++0.0045]). A control trained on real data only with the same
+schedule was worse than the starting model by a similar
+amount (+0.0028 [−0.0001, +0.0061], an interval that in-
+cludes zero), which points to the schedule rather than to the
+synthetic data. The recipe above changes only these two
+parts, and its decision rule was fixed before training.
+Results per seed pair.
+Table S17 gives the first round of
+Sec. 4.5 pooled over the two seed pairs and for each seed
+pair. M1 of the later rounds is the selected arm of the seed
+pair with the lower validation LPIPS (seed pair 2). On the
+extended EgoPro set, no difference between these arms is
+significant (Sec. 4.5).
+Windows of the later rounds.
+The windows of the second
+round come from workers that the first round did not use,
+in the half of the factories whose scenes are closest to the
+training split (ranked by CLIP similarity to head frames of
+the training split, before round 2). The third round uses new
+windows from the videos of the second round. HCC keeps
+the top 30% in each round: 11,934 of 39,780 windows in the
+second round and 11,894 of 39,648 in the third.
+More rounds.
+With more rounds we observe a tendency
+toward collapse on in-the-wild input: the wrist views that the
+later models synthesize for different windows become more
+similar to each other, while their outputs on the test clips do
+not change. Each round already mixes the synthetic windows
+into the paired data (Recipe above); running the loop for
+more rounds likely needs a larger share of replayed real
+training data to avoid catastrophic forgetting, and different
+noise for each window.
+G. Training progress
+Table S18 reports LPIPS on the standard test set after each
+training stage of Tab. S1, all sampled without guidance. The
+amount of paired data, the number of training windows and
+the resolution changed together during training, so the table
+shows how the model improved over the course of training
+23
+
+
+After stage
+Windows seen
+Data
+EgoPro
+unseen env.
+EgoTouch
+EgoViz
+HumanTouch
+All
+1
+48,000
+395 h
+0.550
+0.550
+0.427
+0.563
+0.577
+0.519
+2
+336,000
+395 h
+0.470
+0.470
+0.323
+0.531
+0.428
+0.426
+3
+432,000
+395 h
+0.461
+0.462
+0.315
+0.527
+0.413
+0.417
+4 (long run)
+1,716,000
+940 h
+0.429
+0.430
+0.279
+0.500
+0.365
+0.382
+5 (final, Ego2Wrist)
+2,017,200
+940 h
+0.425
+0.426
+0.264
+0.496
+0.360
+0.374
+Table S18. LPIPS on the standard test set after each training stage (375 clips, w=1, lower is better). Windows seen are cumulative.
+Stages 1 to 3 have no weight averaging, so their raw weights are evaluated; stages 4 and 5 use the averaged weights. “Unseen env.” is the
+subset of EgoPro clips from environments that never appear in training.
+and does not isolate the effect of data. A controlled data-
+scaling experiment, with the amount of paired data varied at
+a fixed training budget, is left to future work.
+H. Human studies
+HCC validation (complete).
+The agreement study of
+Sec. 4.4 collected 1,200 answers from 6 raters. Each ques-
+tion showed the head video and the real video of one wrist
+camera of an EgoPro, EgoViz or HumanTouch test clip,
+then two generated videos of that wrist, and asked which is
+closer to the real one. The two videos came either from two
+checkpoints of our model or from two samples of the same
+checkpoint. The analysis leaves out the repeated questions
+and 1 rater, who was close to chance on subtle questions; of
+the remaining 950 answers from 5 raters, every score can
+be computed on 949 (407 across checkpoints, 542 within
+a model). The agreement between two people (0.42 across
+checkpoints, 0.22 within a model) is 2p −1, where p is
+the rate at which two people who answered the same ques-
+tion made the same choice. HCC was designed after these
+answers were collected (Sec. D.3).
+Comparison with WorldWander and test of the data se-
+lection.
+The second study answers two questions. H1 asks
+whether people prefer Ego2Wrist over WorldWander fine-
+tuned on our data, with ground truth (H1a) and in the wild
+(H1b). H2 asks whether a window that HCC keeps for train-
+ing is better synthesized, in people’s eyes, than a window it
+drops. The design and the analysis below were registered
+before the first answer was collected; the results follow the
+design.
+Material. H1a uses 48 test clips, 12 per dataset, drawn at
+random from the 82 clips that no score selected; both meth-
+ods are sampled as in Tab. 1. H1b uses 48 Egocentric-10K
+windows drawn at random from the screened and captioned
+windows of Tab. S8, without the source videos used in H2
+and a few windows we had inspected before (46,889 eligi-
+ble windows), with no two windows from the same source
+video and at most 2 from one factory (39 factories). These
+windows are not filtered by HCC. Both methods receive the
+same head video and the same caption. H2 uses 60 pairs of
+windows from the selection pool of Sec. 4.5. In each pair,
+the two windows come from the same source video: one
+kept by HCC (top 30%) and the closest window in time that
+was not kept. The pairs are drawn at random from the 1,620
+eligible source videos, at most 2 per factory (43 factories);
+the median gap is 150 frames and the median HCC differ-
+ence 0.044. Each H2 window shows the synthesis that the
+selection experiment trained on.
+Questions. Every question is a two-alternative forced
+choice; method names and scores are never shown, and the
+sides are random. An H1a page shows the head video and
+the real wrist videos on top, labeled as real, and the two
+candidate pairs below. An H1b page shows the head video
+and the two candidate pairs, and asks which pair looks more
+like what wrist cameras would record. An H2 page shows
+the two windows side by side, each with its own head video
+above its wrists, and asks raters not to choose by scene. The
+criteria are listed on every page: hand pose, held object,
+viewpoint and timing for H1a; consistency with the head
+video, a plausible wrist viewpoint and stability over time
+for H1b; realistic hands, consistency with the window’s own
+head video and stability for H2.
+Blocks, checks and repeats. The 156 unique questions
+are split into 5 blocks so that every question appears in 3
+blocks; with 5 raters, each question receives 3 answers. A
+block holds 93 to 95 unique questions. Every rater also
+answers 6 attention checks, the same for everyone, in which
+one side is clearly wrong: in H1a, the real wrist videos of
+a clip from another dataset; in H1b and H2, the wrists of
+another factory with the frames in random order. Every rater
+further sees 4 of their own questions again with the sides
+swapped, at least 40 questions after or before the original,
+which measures self-consistency. A session therefore has
+103 to 105 questions, in an order drawn for each rater.
+Exclusion and analysis. A rater who fails 2 or more
+checks, or answers fewer than 3 of them, is excluded from
+the main analysis and reported separately. For each study
+we report the share of answers that prefer Ego2Wrist (H1)
+or the kept window (H2), with a percentile bootstrap interval
+(10,000 resamples) over clips, windows or source videos. A
+claim holds only if the lower end of the interval is above
+24
+
+
+Study
+Items
+Share preferring
+Majority vote
+H1a, with ground truth
+48 clips
+76% [69%, 83%]
+41 of 48
+EgoPro
+12 clips
+58% [44%, 72%]
+EgoTouch
+12 clips
+78% [69%, 86%]
+EgoViz
+12 clips
+81% [67%, 94%]
+HumanTouch
+12 clips
+89% [81%, 97%]
+H1b, in the wild
+48 windows
+51% [42%, 61%]
+24 of 48
+H2, kept vs. dropped window
+60 videos
+77% [69%, 83%]
+51 of 60
+HCC agrees with raters (H1b)
+48 windows
+69% [60%, 77%]
+37 of 48
+Table S19. Second human study (5 raters, 518 answers including attention checks and repeats; 3 answers on each of the 156 unique
+questions). Share of answers preferring Ego2Wrist (H1a, H1b) or the window HCC keeps (H2), with 95% bootstrap intervals over items;
+majority vote per item. Last row: share of answers whose choice HCC predicts.
+chance. H1a is also reported per dataset, and every study
+by majority vote per item. For H2 we report the same share
+by tercile of the HCC difference, which tests whether larger
+differences predict stronger preferences. On the H1b pairs
+we also compute HCC, to measure how often it agrees with
+people across methods. Sensitivity analyses repeat every-
+thing with all raters, and without raters who took part in our
+earlier studies.
+Results. Collection ended when each of the 5 blocks had
+been completed by one rater. The 5 raters who completed a
+block passed all 6 attention checks and enter the main anal-
+ysis (518 answers, checks and repeats included); answers
+from an incomplete session that answered no check are ex-
+cluded by the rule above. Table S19 gives the results. With
+ground truth (H1a), raters prefer Ego2Wrist over WorldWan-
+der in 76% [69%, 83%] of their answers and on 41 of 48
+clips by majority vote; the preference holds on EgoTouch,
+EgoViz and HumanTouch and is not significant on EgoPro.
+In the wild (H1b), raters show no preference: 51% [42%,
+61%] of the answers prefer Ego2Wrist, and the majority
+vote splits 24 to 24. We think the missing reference explains
+this. Without the real wrist video, a rater can judge whether a
+wrist view looks plausible and consistent with the head video,
+but not whether it shows the scene from the right viewpoint,
+and the errors of WorldWander lie mostly in viewpoint and
+layout (Fig. 3); its views of a plausible hand and object are
+hard to tell apart from ours without a reference. This is our
+interpretation; the study does not test it. Raters are about
+as consistent with each other in H1b as in H1a (pairwise
+agreement 64% and 62%), so they do judge the two sides
+consistently per window, but which side they prefer varies
+from window to window. On the same H1b pairs, HCC
+agrees with the rater’s choice in 69% [60%, 77%] of the
+answers and with the majority on 37 of 48 windows; these
+answers were collected after HCC was fixed. For the data
+selection (H2), raters prefer the window that HCC keeps in
+77% [69%, 83%] of their answers and on 51 of 60 videos by
+majority vote, in every tercile of the HCC difference (75%,
+68% and 87% from the smallest to the largest difference;
+highest minus lowest +0.12 [−0.03, +0.28]). A rater shown
+one of their own questions again with the sides swapped
+makes the same choice in 65% of the cases (13 of 20), which
+shows how noisy single answers are. The sensitivity analy-
+ses agree: with all raters, H1a 76%, H1b 52% and H2 77%;
+without the raters of our earlier studies (4 raters), 78%, 50%
+and 77%.
+What the design cannot show. Each H2 window has a
+single sample, so H2 cannot tell whether HCC prefers easy
+inputs or recognizes good synthesis. Both readings are useful
+for selecting training data, but only the second would make
+HCC a sample-level judge, which Sec. 4.4 already shows it
+is not.
+I. More qualitative results
+Figure S3 shows test clips drawn at random, two per dataset,
+in the layout of Fig. 3. They come from the unselected
+set (Sec. B.2), excluding the clips that are questions of the
+human study (Sec. H) and those already shown in the main
+paper. Figure S4 shows in-the-wild windows of Egocentric-
+10K, drawn at random from the H1b windows of the second
+human study (Sec. H) after its collection ended, excluding
+the two windows of Fig. 1. There is no wrist ground truth, so
+the figure gives the HCC of each sample instead of LPIPS. In
+the fifth row our model renders a circular-fisheye view, which
+the target wrist camera never produces; the selection pool of
+Sec. 4.5 drops such windows before scoring (Sec. B.3).
+25
+
+
+head
+real wrists
+Ego2Wrist (ours)
+WorldWander
+LPIPS
+ours
+0.531
+WW
+0.636
+ours
+0.426
+WW
+0.492
+ours
+0.268
+WW
+0.400
+ours
+0.210
+WW
+0.324
+ours
+0.443
+WW
+0.526
+ours
+0.379
+WW
+0.550
+ours
+0.405
+WW
+0.550
+ours
+0.442
+WW
+0.598
+EgoPro
+EgoTouch
+EgoViz
+HumanTouch
+Figure S3. Random test clips (the middle frame of each video): the head input, the real wrists, Ego2Wrist with head guidance, and
+WorldWander fine-tuned on our data, with the LPIPS of each clip averaged over both wrists. The clips were drawn at random before any
+frame was looked at.
+26
+
+
+head (input)
+Ego2Wrist (ours)
+WorldWander
+HCC
+ours
+0.596
+WW
+0.613
+ours
+0.592
+WW
+0.596
+ours
+0.581
+WW
+0.566
+ours
+0.550
+WW
+0.528
+ours
+0.523
+WW
+0.520
+ours
+0.651
+WW
+0.616
+Figure S4. Random in-the-wild windows (Egocentric-10K, frame 24; no wrist ground truth): the head input, Ego2Wrist with head guidance,
+and WorldWander fine-tuned on our data, with the HCC of each sample (mean over both wrists; higher means more consistent with the head
+view). The windows were drawn at random before any frame was looked at.
+27

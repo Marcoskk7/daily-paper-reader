@@ -1,0 +1,41 @@
+{
+  "date": "20261130",
+  "date_label": "",
+  "generated_at": "2026-11-30 01:18:21 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2611.33925v1",
+      "route": "202611/30/2611.33925v1-beyond-the-happy-path-generalizing-robot-world-models-from-simulated-failures",
+      "title": "Beyond the Happy Path: Generalizing Robot World Models from Simulated Failures",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "为机器人世界模型合成6.2万条失败轨迹",
+      "first_seen_at": "2026-11-30 01:18:21 UTC",
+      "updated_at": "2026-11-30 01:18:21 UTC"
+    },
+    {
+      "paper_id": "2611.29850v1",
+      "route": "202611/30/2611.29850v1-ego2wrist-bootstrapping-wrist-view-synthesis-from-egocentric-video",
+      "title": "Ego2Wrist: Bootstrapping Wrist-View Synthesis from Egocentric Video",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robot-data"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "从自我中心视频合成腕部视角以扩增操作数据",
+      "first_seen_at": "2026-11-30 01:18:21 UTC",
+      "updated_at": "2026-11-30 01:18:21 UTC"
+    }
+  ]
+}
